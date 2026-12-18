@@ -2,7 +2,7 @@
 
 **Fotos y documentos a PDF, sin publicidad.** Una app web para escanear hojas con la cámara del celular, enderezarlas y juntarlas en un PDF, sin instalar nada y sin publicidad.
 
-### 👉 Usala acá: **[nataliagonzaing-cloud.github.io/escaner](https://nataliagonzaing-cloud.github.io/escaner/)**
+### 👉 Usala acá: **[nataliagonzaing.github.io/escaner](https://nataliagonzaing.github.io/escaner/)**
 
 Funciona desde el navegador del celular o de la computadora. En el celular se puede **agregar a la pantalla de inicio** y queda como una app más.
 
@@ -42,4 +42,4 @@ La desarrollé **con ayuda de IA (Claude)**: definí qué tenía que hacer, la f
 
 ---
 
-Hecha por **Natalia Gonza** · Más proyectos en mi portafolio: **[nataliagonzaing-cloud.github.io](https://nataliagonzaing-cloud.github.io)**
+Hecha por **Natalia Gonza** · Más proyectos en mi portafolio: **[nataliagonzaing.github.io](https://nataliagonzaing.github.io)**
