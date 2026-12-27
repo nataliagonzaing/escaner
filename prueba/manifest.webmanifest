@@ -43,6 +43,16 @@
           "sizes": "192x192"
         }
       ]
+    },
+    {
+      "name": "Escanear un DNI",
+      "url": "./?dni=1",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ],
   "share_target": {

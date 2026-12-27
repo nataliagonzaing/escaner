@@ -4,7 +4,7 @@
 const App = (() => {
   "use strict";
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const VISTAS = ["inicio", "documento", "pagina", "camara", "recorte"];
+  const VISTAS = ["inicio", "documento", "pagina", "camara", "recorte", "retoque"];
   let actual = null;        // { doc, paginas } del documento abierto
   let indice = 0;           // pagina que se esta mirando
   let vista = "inicio";
@@ -14,6 +14,8 @@ const App = (() => {
   function mostrar(v) {
     if (vista === "camara" && v !== "camara") Camara.cerrar();
     if (vista === "recorte" && v !== "recorte") Recorte.cerrar();
+    if (vista === "retoque" && v !== "retoque") Retoque.cerrar();
+    if (!deshacer) vencerAviso();
     vista = v;
     if (v !== "inicio") $("#inicio").classList.add("visto");   // la animacion de la portada, una sola vez
     VISTAS.forEach((n) => { $("#" + n).hidden = n !== v; });
@@ -30,7 +32,7 @@ const App = (() => {
     // Si se abrio la camara y no se saco nada, se vuelve directo al inicio.
     if (v === "documento" && vista === "camara" && !actual.paginas.length && !Camara.sacando() && !fallaCamara) { mostrar(v); history.back(); return; }
     if (v === "documento") dibujarDocumento();
-    if (v === "camara" || v === "recorte") { history.back(); return; }   // no se vuelve a entrar con Adelante
+    if (v === "camara" || v === "recorte" || v === "retoque") { history.back(); return; }   // no se vuelve a entrar con Adelante
     if (v === "pagina") dibujarPagina();
     mostrar(v);
   });
@@ -90,6 +92,9 @@ const App = (() => {
     });
   }
   $("#buscar").addEventListener("input", dibujarLista);
+  // Cuando el boton grande queda fuera de la vista, aparece uno flotante.
+  new IntersectionObserver(([e]) => { $("#flotante").hidden = e.isIntersecting || vista !== "inicio"; }, { rootMargin: "-40px 0px 0px" }).observe($("#escanear .rotulo"));
+  $("#flotante").addEventListener("click", () => abrirCamara());
   const cuantas = (n) => n === 1 ? "1 página" : n + " páginas";
   function cuando(ms) {
     const f = new Date(ms), hoy = new Date(), dia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -103,6 +108,7 @@ const App = (() => {
      Documento
      ========================================================= */
   function documentoNuevo(nombre) {
+    $("#clave").value = "";
     const h = new Date(), dos = (n) => String(n).padStart(2, "0");
     actual = {
       paginas: [], doc: {
@@ -122,6 +128,7 @@ const App = (() => {
     const paginas = [];
     for (const p of doc.paginas) { const q = await Guardado.pagina(p); if (q) paginas.push(q); }
     actual = { doc, paginas };
+    $("#clave").value = "";
   }
   async function abrirDocumento(id) { await cargarDocumento(id); dibujarDocumento(); ir("documento"); }
 
@@ -209,8 +216,16 @@ const App = (() => {
   /* =========================================================
      Entradas: camara, fotos y Word
      ========================================================= */
-  let fotosHechas = 0, cola = Promise.resolve();
-  async function abrirCamara() {
+  let fotosHechas = 0, modo = "hojas", dniAMedias = null;   // dniAMedias: pagina de DNI a la que le falta el dorso
+  function ponerModo(m, pagina) {
+    modo = m; dniAMedias = pagina || null;
+    $$("#modos button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.valor === m));
+    if (m === "dni") Camara.indicar(dniAMedias ? "Ahora el dorso del DNI" : "Poné el frente del DNI", dniAMedias ? "Dorso encontrado" : "Frente encontrado");
+    else Camara.indicar("Apuntá a la hoja", "Hoja encontrada");
+  }
+  $$("#modos button").forEach((b) => b.addEventListener("click", () => ponerModo(b.dataset.valor)));
+  async function abrirCamara(como = "hojas", pagina) {
+    ponerModo(como, pagina);
     vencerAviso();
     const desdeInicio = vista === "inicio"; if (desdeInicio) documentoNuevo();
     fotosHechas = 0; $("#ultima").textContent = ""; $("#camaraLista").disabled = true; $("#pista").textContent = "Abriendo la cámara…";
@@ -226,10 +241,29 @@ const App = (() => {
     }
   }
   let usarCamaraComun = false, fallaCamara = false;
+  async function caraSacada(blob) {
+    const cara = await Imagen.nuevaCara(blob);
+    if (!actual) return;
+    let p = dniAMedias;
+    if (p) {
+      p.caras.push(cara); p.mini = await Imagen.miniatura(p);
+      try { await Guardado.guardarPagina(p); } catch (e) { falloGuardado(); }
+      await guardarDocumento();
+    } else { p = await Imagen.paginaDni([cara]); await sumarPaginas([p]); }
+    const completo = p.caras.length === 2;
+    if (vista === "camara") {
+      mostrarUltima(p); ponerModo("dni", completo ? null : p);
+      if (completo) { volver(); setTimeout(() => avisar(p.caras.every((c) => c.puntos) ? "DNI listo, frente y dorso" : "Falta marcar los bordes: tocá la página y después Frente o Dorso"), 150); }
+    }
+  }
   async function fotoSacada(blob) {
+    if (modo === "dni") return caraSacada(blob);
     const p = await Imagen.nuevaPagina(blob, filtroHabitual());
     if (!actual) return;
     await sumarPaginas([p]);
+    mostrarUltima(p);
+  }
+  function mostrarUltima(p) {
     fotosHechas++;
     const caja = $("#ultima"); soltarUrls("camara"); caja.textContent = "";
     const im = document.createElement("img"), n = document.createElement("b"); im.alt = ""; im.src = url("camara", p.mini); n.textContent = fotosHechas;
@@ -260,15 +294,39 @@ const App = (() => {
     if (raros) avisar("Ese archivo no se puede abrir. Sirven fotos y Word terminados en .docx.");
     else if (fallas) avisar(words.length ? "No pude leer ese Word. Probá guardarlo de nuevo como .docx." : "Una de las fotos no se pudo leer. Probá con otra.");
   }
+  // Fotos elegidas sin salir de la camara: siguen el mismo camino que las sacadas.
+  $("#camaraGaleria").addEventListener("click", () => $("#entradaGaleria").click());
+  $("#entradaGaleria").addEventListener("change", async (e) => {
+    const fotos = [...e.target.files]; e.target.value = ""; let fallas = 0;
+    for (const f of fotos) {
+      if (vista !== "camara") break;
+      esperar("Buscando la hoja en la foto…"); await respiro();
+      try { await fotoSacada(f); } catch (err) { fallas++; }
+    }
+    esperar(""); if (fallas) avisar("Una de las fotos no se pudo leer. Probá con otra.");
+  });
+  // Sin camara propia: se eligen las dos fotos del DNI juntas.
+  $("#entradaDni").addEventListener("change", async (e) => {
+    const fotos = [...e.target.files].slice(0, 2); e.target.value = ""; if (!fotos.length) return;
+    vencerAviso(); if (!actual) documentoNuevo();
+    try {
+      esperar("Preparando el DNI…"); await respiro();
+      if (dniAMedias) await caraSacada(fotos[0]);
+      else { const caras = []; for (const f of fotos) caras.push(await Imagen.nuevaCara(f)); await sumarPaginas([await Imagen.paginaDni(caras)]); }
+      dibujarDocumento(); if (vista === "pagina") dibujarPagina();
+    } catch (err) { avisar("Una de las fotos no se pudo leer. Probá con otra."); }
+    dniAMedias = null; esperar("");
+  });
   ["entradaCamara", "entradaFotos", "entradaWord"].forEach((id) => $("#" + id).addEventListener("change", (e) => { const a = [...e.target.files]; e.target.value = ""; recibir(a); }));
 
-  $("#escanear").addEventListener("click", abrirCamara);
+  $("#escanear").addEventListener("click", () => abrirCamara());
   $("#elegirFotos").addEventListener("click", () => $("#entradaFotos").click());
   $("#abrirWord").addEventListener("click", () => $("#entradaWord").click());
   $$("[data-agregar]").forEach((b) => b.addEventListener("click", () => {
     $("#agregar").close();
     const q = b.dataset.agregar;
-    if (q === "camara") { if (usarCamaraComun) $("#entradaCamara").click(); else abrirCamara(); }
+    if (q === "dni") { if (usarCamaraComun) { dniAMedias = null; $("#entradaDni").click(); avisar("Elegí las dos fotos: primero el frente y después el dorso."); } else abrirCamara("dni"); }
+    else if (q === "camara") { if (usarCamaraComun) $("#entradaCamara").click(); else abrirCamara(); }
     else $(q === "fotos" ? "#entradaFotos" : "#entradaWord").click();
   }));
   function abrirPanel(id) { const d = $("#" + id); if (!d.open) d.showModal(); }
@@ -282,8 +340,10 @@ const App = (() => {
     const p = actual.paginas[indice], este = ++turno;
     $("#paginaTitulo").textContent = "Página " + (indice + 1) + " de " + actual.paginas.length;
     $("#paginaAnterior").disabled = indice === 0; $("#paginaSiguiente").disabled = indice === actual.paginas.length - 1;
-    const foto = p.tipo === "foto";
-    $("#filtros").hidden = $("#recortar").hidden = !foto;
+    const foto = p.tipo === "foto", dni = p.tipo === "dni";
+    $("#filtros").hidden = !foto && !dni; $("#recortar").hidden = !foto; $("#girar").hidden = dni;
+    $("#dniFrente").hidden = $("#dniDorso").hidden = !dni;
+    if (dni) $("#dniDorso span").textContent = p.caras[1] ? "Dorso" : "Falta dorso";
     $("#filtroTodas").hidden = !foto || actual.paginas.filter((q) => q.tipo === "foto" && q.filtro !== p.filtro).length === 0;
     [...$("#filtros").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.valor === p.filtro));
     await respiro();
@@ -307,8 +367,26 @@ const App = (() => {
   $("#girar").addEventListener("click", () => { const p = actual.paginas[indice]; Imagen.girar(p); cambio(p); });
   $("#recortar").addEventListener("click", async () => {
     const p = actual.paginas[indice]; ir("recorte");
-    await Recorte.abrir(p, (puntos) => { p.puntos = puntos; volver(); cambio(p); });
+    $("#recorteAyuda").textContent = "Llevá las esquinas a los bordes de la hoja.";
+    await Recorte.abrir(p, (puntos, vueltas) => {
+      for (let i = 0; i < vueltas; i++) Imagen.girar(p);
+      Imagen.recortar(p, puntos); volver(); cambio(p);
+    });
   });
+  async function recortarCara(i) {
+    const p = actual.paginas[indice], cara = p.caras[i];
+    if (!cara) { if (usarCamaraComun) { dniAMedias = p; $("#entradaDni").click(); } else abrirCamara("dni", p); return; }
+    ir("recorte"); $("#recorteAyuda").textContent = "Llevá las esquinas a los bordes del DNI.";
+    await Recorte.abrir(cara, (puntos, vueltas) => { for (let k = 0; k < vueltas; k++) Imagen.girar(cara); cara.puntos = puntos; volver(); cambio(p); });
+  }
+  $("#dniFrente").addEventListener("click", () => recortarCara(0));
+  $("#dniDorso").addEventListener("click", () => recortarCara(1));
+  async function retocar(cual) {
+    const p = actual.paginas[indice]; ir("retoque");
+    await Retoque.abrir(p, cual, (borrados, firmas) => { p.borrados = borrados; p.firmas = firmas; volver(); cambio(p); });
+  }
+  $("#borrador").addEventListener("click", () => retocar("borrar"));
+  $("#firmar").addEventListener("click", () => retocar("firmar"));
   $("#eliminarPagina").addEventListener("click", async () => {
     const [p] = actual.paginas.splice(indice, 1), lugar = indice, suyo = actual;
     await guardarDocumento(); volver();
@@ -328,12 +406,14 @@ const App = (() => {
      Crear y compartir el PDF
      ========================================================= */
   async function crearPdf() {
+    const clave = $("#clave").value.trim();
+    if (/[^\x21-\x7e]/.test(clave)) { $("#opciones").open = true; $("#clave").focus(); $("#clave").scrollIntoView({ block: "center" }); avisar("La contraseña va sin espacios, tildes ni eñes."); return; }
     try {
       if (document.activeElement === $("#nombre")) $("#nombre").blur();
       esperar("Armando el PDF…"); await respiro();
-      pdfListo = await Pdf.crear(actual.doc, actual.paginas, esperar);
+      pdfListo = await Pdf.crear(actual.doc, actual.paginas, esperar, clave);
       $("#listoTitulo").textContent = pdfListo.name;
-      $("#listoDetalle").textContent = cuantas(actual.paginas.length) + ", " + Pdf.peso(pdfListo.size);
+      $("#listoDetalle").textContent = cuantas(actual.paginas.length) + ", " + Pdf.peso(pdfListo.size) + (clave ? ", con contraseña" : "");
       const puede = Pdf.puedeCompartir(pdfListo);
       $("#compartir").hidden = !puede; $("#guardar").classList.toggle("principal", !puede);
       esperar(""); abrirPanel("listo");
@@ -380,9 +460,10 @@ const App = (() => {
     await Guardado.abrir();
     await dibujarInicio();
     const pide = new URLSearchParams(location.search);
-    if (pide.has("compartido") || pide.has("escanear")) history.replaceState({ v: "inicio" }, "", location.pathname);
+    if (pide.has("compartido") || pide.has("escanear") || pide.has("dni")) history.replaceState({ v: "inicio" }, "", location.pathname);
     if (pide.has("compartido")) await recibirCompartido();
     else if (pide.has("escanear")) abrirCamara();
+    else if (pide.has("dni")) abrirCamara("dni");
     if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   // Fotos que llegan desde "Compartir" de otra app (WhatsApp, galeria): las deja aca el service worker.

@@ -1,10 +1,10 @@
 /* Service worker: guarda la app en el telefono para que abra sin internet.
    Cada vez que se cambia algun archivo hay que subir el numero de CACHE,
    si no el telefono sigue mostrando la version vieja. */
-const CACHE = "prueba-escaner-1";
+const CACHE = "prueba-escaner-2";
 const ARCHIVOS = [
   "./", "./index.html", "./manifest.webmanifest", "./css/app.css", "./fuentes/atkinson.woff2",
-  "./js/motor.js", "./js/guardado.js", "./js/imagen.js", "./js/word.js", "./js/pdf.js", "./js/camara.js", "./js/recorte.js", "./js/app.js",
+  "./js/motor.js", "./js/guardado.js", "./js/imagen.js", "./js/word.js", "./js/pdf.js", "./js/camara.js", "./js/recorte.js", "./js/retoque.js", "./js/app.js",
   "./lib/jspdf.umd.min.js", "./lib/jszip.min.js", "./lib/docx-preview.min.js", "./lib/html2canvas.min.js",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"
 ];

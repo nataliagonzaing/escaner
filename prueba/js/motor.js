@@ -382,9 +382,11 @@ const Motor = (() => {
     return { prop, ancho, alto };
   }
 
-  function enderezar(rgba, fw, fh, puntos, ladoMaximo) {
+  // propFija: para cosas de medida conocida (un DNI) no hace falta deducir la proporcion.
+  function enderezar(rgba, fw, fh, puntos, ladoMaximo, propFija) {
     const P = puntos.map((p) => ({ x: p.x * (fw - 1), y: p.y * (fh - 1) }));
-    const { prop, ancho, alto } = proporcion(P, fw, fh);
+    const medido = proporcion(P, fw, fh), { ancho, alto } = medido;
+    const prop = propFija ? (ancho >= alto ? propFija : 1 / propFija) : medido.prop;
     let W, H;
     if (prop >= 1) { W = Math.max(ancho, alto * prop); H = W / prop; } else { H = Math.max(alto, ancho / prop); W = H * prop; }
     const esc = Math.min(1, ladoMaximo / Math.max(W, H));
@@ -415,7 +417,8 @@ const Motor = (() => {
      en cada zona, y se divide la foto por eso: el papel queda
      blanco parejo y la letra se mantiene.
      ========================================================= */
-  function fondoDelPapel(d, w, h) {
+  // tapado(x, y): zonas que no hay que mirar, porque ahi paso el borrador.
+  function fondoDelPapel(d, w, h, tapado) {
     const paso = Math.max(1, Math.round(Math.max(w, h) / 240));
     const W = Math.ceil(w / paso), H = Math.ceil(h / paso), n = W * H;
     const canales = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
@@ -440,12 +443,20 @@ const Motor = (() => {
     const orden = Float32Array.from(L).sort(), blanco = orden[Math.floor(n * 0.85)] || 1;
     const peso = new Float32Array(n);
     for (let j = 0; j < n; j++) peso[j] = Math.min(1, Math.max(0.0005, (L[j] / blanco - 0.42) / 0.14));
-    const pesoAncho = promedio(promedio(peso, W, H, 14), W, H, 14);
+    if (tapado) for (let j = 0; j < n; j++) if (tapado(((j % W) + 0.5) * paso, ((j / W | 0) + 0.5) * paso)) peso[j] = 1e-6;
+    /* Relleno: se mira primero bien cerca y, donde no alcanza, cada vez mas lejos.
+       Asi el color sigue la luz que habia en ese lugar de la hoja. */
+    const radios = tapado ? [3, 7, 14, 40] : [14];
+    const cerca = radios.map((R) => promedio(promedio(peso, W, H, R), W, H, R));
+    const relleno = (j, lejos) => {
+      let r = 0; while (r < radios.length - 1 && cerca[r][j] < 0.04) r++;
+      return lejos[r][j] / cerca[r][j];
+    };
     for (let c = 0; c < 3; c++) {
       const k = canales[c], pk = new Float32Array(n);
       for (let j = 0; j < n; j++) pk[j] = k[j] * peso[j];
-      const ancho = promedio(promedio(pk, W, H, 14), W, H, 14);
-      for (let j = 0; j < n; j++) k[j] = k[j] * peso[j] + (ancho[j] / pesoAncho[j]) * (1 - peso[j]);
+      const lejos = radios.map((R) => promedio(promedio(pk, W, H, R), W, H, R));
+      for (let j = 0; j < n; j++) k[j] = k[j] * peso[j] + relleno(j, lejos) * (1 - peso[j]);
       canales[c] = promedio(promedio(k, W, H, 3), W, H, 2);
     }
     return { canales, W, H, paso };
@@ -486,7 +497,7 @@ const Motor = (() => {
   }
   const tope = (v) => (v < 0 ? 0 : v > 1023 ? 1023 : v | 0);
 
-  return { detectar, afinar, enderezar, filtrar, ordenar, convexo };
+  return { detectar, afinar, enderezar, filtrar, fondoDelPapel, homografia, ordenar, convexo };
 })();
 
 if (typeof module !== "undefined") module.exports = Motor;
