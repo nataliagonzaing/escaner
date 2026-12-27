@@ -22,6 +22,7 @@ Funciona desde el navegador del celular o de la computadora. En el celular se pu
 - **Comparte el PDF** directo a WhatsApp, al mail o a cualquier app.
 - **Recibe fotos y archivos de Word** desde el botón Compartir de otras apps, si está instalada.
 - **Junta fotos y Word** (.docx) en un mismo PDF, y permite ordenar las páginas.
+- **Cuatro paletas de colores** para elegir en Ajustes.
 - **Elige la hoja y el peso** del archivo: A4, Carta o sin bordes; liviano, normal o mejor calidad.
 
 ## Privacidad

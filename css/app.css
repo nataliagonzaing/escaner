@@ -1,14 +1,26 @@
-/* Para cambiar los colores de la app alcanza con tocar este primer bloque.
+/* Los colores de la app estan todos en estos primeros bloques.
    Letra: Atkinson Hyperlegible, pensada para que se lea sin esfuerzo. */
 @font-face{font-family:Atkinson; src:url(../fuentes/atkinson.woff2) format("woff2"); font-weight:200 800; font-display:swap}
+/* Frambuesa es la paleta de fabrica. Las otras tres se eligen en Ajustes. */
+:root,#paletas [data-valor=frambuesa] i{
+  --principal:#a01c58; --principal-osc:#7b1242; --principal-mas:#5c0b30;   /* fondo, botones, botones apretados */
+  --acento:#ffc9a3; --acento-osc:#f7b184; --sobre-acento:#3a0820;           /* boton grande y marco de la camara */
+  --noche:#1d0611;                                                          /* fondo de la camara y el recorte */
+}
+:root[data-paleta=violeta],#paletas [data-valor=violeta] i{--principal:#5527b8; --principal-osc:#411c93; --principal-mas:#32146f; --acento:#6ff0c0; --acento-osc:#4fd9a6; --sobre-acento:#1c0f3d; --noche:#0f0823}
+:root[data-paleta=petroleo],#paletas [data-valor=petroleo] i{--principal:#0b4f5a; --principal-osc:#073a43; --principal-mas:#052a31; --acento:#ff9a6e; --acento-osc:#f5824f; --sobre-acento:#06262c; --noche:#041a1e}
+:root[data-paleta=grafito],#paletas [data-valor=grafito] i{--principal:#2a323d; --principal-osc:#1a2029; --principal-mas:#10151c; --acento:#48dccb; --acento-osc:#2cc4b3; --sobre-acento:#10161d; --noche:#0a0e13}
+/* El resto de los tonos se calcula mezclando los de arriba. */
 :root{
   color-scheme:light dark;
-  --principal:#5527b8; --principal-osc:#411c93; --principal-mas:#32146f;   /* fondo, botones, botones apretados */
-  --acento:#6ff0c0; --acento-osc:#4fd9a6; --sobre-acento:#1c0f3d;           /* boton grande, marco de la camara */
-  --noche:#0f0823; --noche-2:#2a1c52; --noche-3:#7a68b5;                    /* camara y recorte */
-  --papel:light-dark(#ffffff,#160d30); --tinta:light-dark(#1c0f3d,#f5f1ff); --lapiz:light-dark(#5f567a,#b8abd9);
-  --linea:light-dark(#ddd6ee,#3b2c69); --suave:light-dark(#f2eefc,#251748); --accion:light-dark(#5527b8,#c3aeff);
-  --rojo:light-dark(#b3261e,#ff9c94);
+  --papel:light-dark(#fff,color-mix(in srgb,var(--principal) 10%,var(--noche)));
+  --tinta:light-dark(var(--sobre-acento),#f7f3f6);
+  --lapiz:light-dark(color-mix(in srgb,var(--sobre-acento) 70%,#fff),color-mix(in srgb,var(--principal) 26%,#eee));
+  --linea:light-dark(color-mix(in srgb,var(--principal) 20%,#fff),color-mix(in srgb,var(--principal) 48%,var(--noche)));
+  --suave:light-dark(color-mix(in srgb,var(--principal) 8%,#fff),color-mix(in srgb,var(--principal) 32%,var(--noche)));
+  --accion:light-dark(var(--principal),color-mix(in srgb,var(--principal) 42%,#fff));
+  --noche-2:color-mix(in srgb,var(--principal) 42%,var(--noche)); --noche-3:color-mix(in srgb,var(--principal) 52%,#fff);
+  --rojo:light-dark(#c03500,#ff9c7a);
 }
 :root[data-theme=light]{color-scheme:light} :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box; min-width:0}
@@ -34,6 +46,8 @@ button svg{width:26px; height:26px; flex:none}
 .tope{display:flex; justify-content:space-between; align-items:center; min-height:44px}
 h1{font-size:26px; font-weight:750; letter-spacing:-.01em}
 .chico{border:2px solid #fff; border-radius:9px; padding:6px 14px; font-weight:650; font-size:16px; min-height:44px}
+.tope div{display:flex; align-items:center; gap:6px}
+.tope .ico{color:#fff; margin-right:-10px} .tope .ico:active{background:var(--principal-mas)}
 .escanear{display:block; width:100%; color:var(--sobre-acento)}
 .escanear .dibujo{display:block; width:100%; height:auto; max-height:33vh; stroke:none; padding:10px 0 14px}
 .hoja{transform-origin:150px 95px; animation:enderezar .7s .25s cubic-bezier(.3,1.3,.5,1) both}
@@ -135,6 +149,13 @@ legend{padding:0 0 7px; color:var(--lapiz); font-size:17px}
 .recorte-baja{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .recorte-opciones button{min-height:48px; border-radius:10px; background:var(--noche-2); font-weight:600; font-size:17px}
 .recorte-baja button:not(.principal){min-height:60px; border-radius:12px; border:2px solid var(--noche-3); font-weight:650}
+
+/* ---------- Ajustes ---------- */
+#ajustes h3{font-size:17px; font-weight:400; color:var(--lapiz); margin:12px 0 0}
+#paletas{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px}
+#paletas button{margin:0; justify-content:flex-start; padding:0 14px; font-size:18px; border:3px solid transparent; color:var(--tinta)}
+#paletas button[aria-pressed=true]{border-color:var(--accion)}
+#paletas i{width:38px; height:38px; border-radius:50%; flex:none; background:linear-gradient(135deg,var(--principal) 50%,var(--acento) 50%); border:2px solid #fff}
 
 /* ---------- Paneles, espera y avisos ---------- */
 .panel{border:0; padding:22px 18px calc(20px + env(safe-area-inset-bottom,0px)); margin:auto auto 0; width:100%; max-width:560px; background:var(--papel); color:var(--tinta); border-radius:18px 18px 0 0}

@@ -352,6 +352,23 @@ const App = (() => {
   });
 
   /* =========================================================
+     Ajustes: la paleta se guarda en el telefono
+     ========================================================= */
+  function ponerPaleta(nombre) {
+    const raiz = document.documentElement;
+    if (nombre === "frambuesa") delete raiz.dataset.paleta; else raiz.dataset.paleta = nombre;
+    $$("#paletas button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.valor === nombre));
+    // Tambien se pinta la barra de arriba del telefono.
+    $("meta[name=theme-color]").content = getComputedStyle(raiz).getPropertyValue("--principal").trim();
+  }
+  $$("#paletas button").forEach((b) => b.addEventListener("click", () => {
+    ponerPaleta(b.dataset.valor);
+    try { localStorage.setItem("paleta", b.dataset.valor); } catch (e) {}
+  }));
+  $("#abrirAjustes").addEventListener("click", () => abrirPanel("ajustes"));
+  ponerPaleta(document.documentElement.dataset.paleta || "frambuesa");
+
+  /* =========================================================
      Arranque
      ========================================================= */
   let instalador = null;

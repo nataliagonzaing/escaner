@@ -68,12 +68,12 @@ const Camara = (() => {
       x.beginPath(); q.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
       x.fillStyle = x.strokeStyle = color("acento"); x.globalAlpha = 0.16; x.fill();
       x.lineWidth = 2; x.globalAlpha = 0.75; x.stroke(); x.globalAlpha = 1;
-      // Esquinas gruesas
-      x.lineWidth = 7; x.lineCap = x.lineJoin = "round"; x.strokeStyle = color("acento");
-      q.forEach((p, i) => {
+      // Esquinas gruesas: primero un borde oscuro, para que se vean sobre cualquier mesa.
+      x.lineCap = x.lineJoin = "round";
+      [[12, "noche"], [7, "acento"]].forEach(([grueso, tono]) => { x.lineWidth = grueso; x.strokeStyle = color(tono); q.forEach((p, i) => {
         const a = q[(i + 3) % 4], b = q[(i + 1) % 4], hacia = (o) => { const d = Math.hypot(o[0] - p[0], o[1] - p[1]) || 1, k = Math.min(30, d * 0.25) / d; return [p[0] + (o[0] - p[0]) * k, p[1] + (o[1] - p[1]) * k]; };
         x.beginPath(); x.moveTo(...hacia(a)); x.lineTo(...p); x.lineTo(...hacia(b)); x.stroke();
-      });
+      }); });
       texto = auto && !yaSalio ? "No te muevas…" : "Hoja encontrada";
       if (auto && yaSalio) texto = "Listo, poné la siguiente hoja";
     }
