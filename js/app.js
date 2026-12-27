@@ -4,6 +4,7 @@
 const App = (() => {
   "use strict";
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const VERSION = "3.2";    // se ve en Ajustes; subirla junto con CACHE en sw.js
   const VISTAS = ["inicio", "documento", "pagina", "camara", "recorte", "retoque"];
   let actual = null;        // { doc, paginas } del documento abierto
   let indice = 0;           // pagina que se esta mirando
@@ -28,7 +29,7 @@ const App = (() => {
     $$("dialog[open]").forEach((d) => d.close());
     const v = (e.state && e.state.v) || "inicio";
     if (v !== "inicio" && !actual) { mostrar("inicio"); return; }
-    if (v === "inicio") { await cerrarDocumento(); await dibujarInicio(); }
+    if (v === "inicio") { await cerrarDocumento(); await dibujarInicio(); if (hayNueva) { mostrar(v); estrenar(); return; } }
     // Si se abrio la camara y no se saco nada, se vuelve directo al inicio.
     if (v === "documento" && vista === "camara" && !actual.paginas.length && !Camara.sacando() && !fallaCamara) { mostrar(v); history.back(); return; }
     if (v === "documento") dibujarDocumento();
@@ -160,7 +161,8 @@ const App = (() => {
       const li = document.createElement("li"), v = document.createElement("button"), im = document.createElement("img"), n = document.createElement("span");
       v.className = "ver"; v.type = "button"; v.setAttribute("aria-label", "Abrir la página " + (i + 1));
       im.alt = ""; im.src = url("documento", p.mini); n.className = "num"; n.textContent = i + 1;
-      v.append(im, n); v.addEventListener("click", () => { indice = i; dibujarPagina(); ir("pagina"); });
+      const ed = document.createElement("span"); ed.className = "editar"; ed.textContent = "Editar";
+      v.append(im, n, ed); v.addEventListener("click", () => { indice = i; dibujarPagina(); ir("pagina"); });
       li.append(v);
       if (paginas.length > 1) {
         const m = document.createElement("div"); m.className = "mover";
@@ -320,6 +322,7 @@ const App = (() => {
   ["entradaCamara", "entradaFotos", "entradaWord"].forEach((id) => $("#" + id).addEventListener("change", (e) => { const a = [...e.target.files]; e.target.value = ""; recibir(a); }));
 
   $("#escanear").addEventListener("click", () => abrirCamara());
+  $("#escanearDni").addEventListener("click", () => abrirCamara("dni"));
   $("#elegirFotos").addEventListener("click", () => $("#entradaFotos").click());
   $("#abrirWord").addEventListener("click", () => $("#entradaWord").click());
   $$("[data-agregar]").forEach((b) => b.addEventListener("click", () => {
@@ -464,8 +467,33 @@ const App = (() => {
     if (pide.has("compartido")) await recibirCompartido();
     else if (pide.has("escanear")) abrirCamara();
     else if (pide.has("dni")) abrirCamara("dni");
-    if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+    contarVersion();
+    if ("serviceWorker" in navigator && window.isSecureContext) vigilarVersion();
   }
+  /* ---------- Versiones nuevas ----------
+     El service worker baja la version nueva por su cuenta. Cuando la tiene lista, la app
+     se recarga sola, pero solo desde el inicio: nunca en medio de un documento. */
+  let hayNueva = false;
+  function vigilarVersion() {
+    const habia = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (habia) { hayNueva = true; estrenar(); } });
+    navigator.serviceWorker.register("sw.js").then((r) => {
+      // Al volver a la app tambien se busca, porque el telefono la deja abierta de fondo.
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); });
+    }).catch(() => {});
+  }
+  function estrenar() {
+    if (hayNueva && vista === "inicio" && !actual && !document.querySelector("dialog[open]") && $("#espera").hidden) location.reload();
+  }
+  function contarVersion() {
+    $("#version").textContent = "Versión " + VERSION;
+    try {
+      const antes = localStorage.getItem("escaner.version");
+      if (antes !== VERSION && (antes || lista.length)) avisar("La app se actualizó a la versión " + VERSION);
+      localStorage.setItem("escaner.version", VERSION);
+    } catch (e) {}
+  }
+
   // Fotos que llegan desde "Compartir" de otra app (WhatsApp, galeria): las deja aca el service worker.
   async function recibirCompartido() {
     try {

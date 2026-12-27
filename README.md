@@ -55,7 +55,7 @@ HTML, CSS y JavaScript, sin servidor. Funciona sin internet gracias a un *servic
 | `js/guardado.js` | Guardar los documentos (IndexedDB) |
 | `js/app.js` | Las pantallas y los botones |
 
-**Al cambiar algún archivo hay que subir el número de `CACHE` en `sw.js`**, para que los teléfonos tomen la versión nueva.
+**Al cambiar algún archivo hay que subir el número de `CACHE` en `sw.js` y el de `VERSION` en `js/app.js`**. Los teléfonos bajan la versión nueva solos, y el número se ve en Ajustes.
 
 Usa [jsPDF](https://github.com/parallax/jsPDF), [docx-preview](https://github.com/VolodymyrBaydalka/docxjs), [JSZip](https://github.com/Stuk/jszip), [html2canvas](https://github.com/niklasvh/html2canvas) y la tipografía [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), pensada para que se lea con facilidad.
 

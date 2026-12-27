@@ -67,6 +67,7 @@ try{const p=localStorage.getItem("escaner.paleta"); if(p) document.documentEleme
     <div class="otras">
       <button id="elegirFotos" type="button"><svg><use href="#i-foto"/></svg>Elegir fotos</button>
       <button id="abrirWord" type="button"><svg><use href="#i-word"/></svg>Abrir Word</button>
+      <button id="escanearDni" type="button"><svg><use href="#i-dni"/></svg>DNI</button>
     </div>
   </section>
 
@@ -213,6 +214,7 @@ try{const p=localStorage.getItem("escaner.paleta"); if(p) document.documentEleme
   <div id="paletas" role="group" aria-label="Colores de la app">
     <button type="button" data-valor="frambuesa"><i></i>Frambuesa</button><button type="button" data-valor="violeta"><i></i>Violeta</button><button type="button" data-valor="petroleo"><i></i>Petróleo</button><button type="button" data-valor="grafito"><i></i>Grafito</button>
   </div>
+  <p id="version"></p>
 </dialog>
 
 <dialog id="listo" class="panel">

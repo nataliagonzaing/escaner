@@ -60,6 +60,9 @@ const Recorte = (() => {
     x.restore(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.lineWidth = 4; x.strokeStyle = "#fff"; x.stroke();
   }
 
+  /* No se acepta un movimiento si las esquinas se cruzan, o si un lado pasa al otro
+     del de enfrente: la hoja quedaria dada vuelta, como en un espejo. */
+  const sirve = (q) => Motor.convexo(q) && q.reduce((s, a, i) => { const b = q[(i + 1) % 4]; return s + a.x * b.y - b.x * a.y; }, 0) > 0.01;
   const lugar = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   c.addEventListener("pointerdown", (e) => {
     if (!caja) return;
@@ -80,8 +83,7 @@ const Recorte = (() => {
     (agarre.lado ? [agarre.i, (agarre.i + 1) % 4] : [agarre.i]).forEach((i) => {
       nuevos[i] = { x: Math.min(1, Math.max(0, agarre.antes[i].x + dx)), y: Math.min(1, Math.max(0, agarre.antes[i].y + dy)) };
     });
-    // Si las esquinas se cruzan, la hoja no se puede enderezar: no se acepta el movimiento.
-    if (Motor.convexo(nuevos)) pts = nuevos;
+    if (sirve(nuevos)) pts = nuevos;
     pintar();
   });
   const soltar = () => { if (agarre) { agarre = null; pintar(); } };
