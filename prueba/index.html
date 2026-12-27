@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escáner PDF, prueba</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Escaneá hojas con la cámara y convertilas en PDF. Sin publicidad y sin conexión.">
+<meta name="theme-color" content="#a01c58">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script>/* La paleta elegida se pone antes de dibujar, para que no parpadee. */
+try{const p=localStorage.getItem("escaner.paleta"); if(p) document.documentElement.dataset.paleta=p}catch(e){}</script>
+</head>
+<body>
+
+<!-- Dibujos de los botones. Se definen una vez y se usan con <use href="#..."> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-atras"><path d="M15 5l-7 7 7 7"/></g>
+    <g id="i-foto"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-2.5 4.5 4"/></g>
+    <g id="i-word"><path d="M14 3H6v18h12V7zM14 3v4h4"/><path d="M8.8 12l1.5 5 1.7-4 1.7 4 1.5-5"/></g>
+    <g id="i-camara"><path d="M3 8h4l2-3h6l2 3h4v11.5H3z"/><circle cx="12" cy="13.2" r="3.8"/></g>
+    <g id="i-compartir"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.8" r="2.6"/><circle cx="17.5" cy="18.2" r="2.6"/><path d="M8.4 10.8l6.8-3.7M8.4 13.2l6.8 3.7"/></g>
+    <g id="i-bajar"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></g>
+    <g id="i-tacho"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.3 11v5.5M13.7 11v5.5"/></g>
+    <g id="i-recorte"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></g>
+    <g id="i-girar"><path d="M19 12a7 7 0 1 1-2.3-5.2M19.5 3.5v4h-4"/></g>
+    <g id="i-mas"><path d="M12 5v14M5 12h14"/></g>
+    <g id="i-izq"><path d="M19 12H5M11 6l-6 6 6 6"/></g>
+    <g id="i-der"><path d="M5 12h14M13 6l6 6-6 6"/></g>
+    <g id="i-luz"><path d="M13 2.5L5.5 13.5H11L10 21.5l8-11.5h-5.5z"/></g>
+    <g id="i-cerrar"><path d="M6 6l12 12M18 6L6 18"/></g>
+    <g id="i-ajustes"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></g>
+    <g id="i-lista"><path d="M5 12.5l4.5 4.5L19 7.5"/></g>
+  </defs>
+</svg>
+
+<!-- ============ Inicio ============ -->
+<main id="inicio" class="vista">
+  <section class="portada">
+    <div class="tope">
+      <h1>Escáner PDF</h1>
+      <div>
+        <button id="instalar" class="chico" type="button" hidden>Instalar</button>
+        <button id="abrirAjustes" class="ico" type="button" aria-label="Ajustes"><svg><use href="#i-ajustes"/></svg></button>
+      </div>
+    </div>
+    <button id="escanear" class="escanear" type="button">
+      <svg class="dibujo" viewBox="0 0 300 190" aria-hidden="true">
+        <g class="marco" fill="none" style="stroke:var(--acento)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M84 40V14h26M190 14h26v26M216 150v26h-26M110 176H84v-26"/>
+        </g>
+        <g class="hoja">
+          <path d="M98 27h88l16 16v120H98z" fill="#fff"/>
+          <path d="M186 27v16h16z" style="fill:color-mix(in srgb,var(--principal) 28%,#fff)"/>
+          <path d="M112 54c6-7 9 6 14 0s8 5 13 0 7 5 12 0M112 74h74M112 88h74M112 102h58" fill="none" style="stroke:var(--principal)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M148 140c7-17 13-15 10-3s9-8 13-7-1 8 5 6 7-4 12-4" fill="none" style="stroke:var(--principal)" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <span class="rotulo"><svg><use href="#i-camara"/></svg>Escanear</span>
+    </button>
+    <div class="otras">
+      <button id="elegirFotos" type="button"><svg><use href="#i-foto"/></svg>Elegir fotos</button>
+      <button id="abrirWord" type="button"><svg><use href="#i-word"/></svg>Abrir Word</button>
+    </div>
+  </section>
+
+  <section class="contenedor guardados">
+    <div class="fila-titulo">
+      <h2>Mis documentos</h2>
+      <input type="search" id="buscar" placeholder="Buscar" aria-label="Buscar un documento" hidden>
+    </div>
+    <p id="sinDocumentos">Lo que escanees queda guardado acá, en tu teléfono, para volver a compartirlo cuando quieras.</p>
+    <ul id="documentos"></ul>
+  </section>
+</main>
+
+<!-- ============ Un documento ============ -->
+<main id="documento" class="vista" hidden>
+  <header class="barra-alta">
+    <button class="ico" data-volver type="button" aria-label="Volver"><svg><use href="#i-atras"/></svg></button>
+    <input type="text" id="nombre" aria-label="Nombre del documento" autocomplete="off" spellcheck="false" enterkeyhint="done">
+    <button class="ico" id="borrarDocumento" type="button" aria-label="Eliminar el documento"><svg><use href="#i-tacho"/></svg></button>
+  </header>
+  <div class="contenedor">
+    <ul id="paginas"></ul>
+    <details id="opciones">
+      <summary>Opciones del PDF <span id="resumenOpciones"></span></summary>
+      <fieldset><legend>Tamaño de la hoja</legend>
+        <div class="segmentos" data-ajuste="hoja">
+          <button type="button" data-valor="a4">A4</button><button type="button" data-valor="letter">Carta</button><button type="button" data-valor="justa">Sin bordes</button>
+        </div></fieldset>
+      <fieldset><legend>Margen blanco</legend>
+        <div class="segmentos" data-ajuste="margen">
+          <button type="button" data-valor="0">No</button><button type="button" data-valor="8">Sí</button>
+        </div></fieldset>
+      <fieldset><legend>Peso del archivo</legend>
+        <div class="segmentos" data-ajuste="calidad">
+          <button type="button" data-valor="liviano">Liviano</button><button type="button" data-valor="normal">Normal</button><button type="button" data-valor="maxima">Mejor calidad</button>
+        </div></fieldset>
+    </details>
+  </div>
+  <div class="barra-baja"><button id="crear" class="principal" type="button">Crear PDF</button></div>
+</main>
+
+<!-- ============ Una pagina ============ -->
+<main id="pagina" class="vista" hidden>
+  <header class="barra-alta">
+    <button class="ico" data-volver type="button" aria-label="Volver"><svg><use href="#i-atras"/></svg></button>
+    <h2 id="paginaTitulo"></h2>
+    <button class="ico" id="paginaAnterior" type="button" aria-label="Página anterior"><svg><use href="#i-izq"/></svg></button>
+    <button class="ico" id="paginaSiguiente" type="button" aria-label="Página siguiente"><svg><use href="#i-der"/></svg></button>
+  </header>
+  <div id="visor"><canvas id="vistaPagina"></canvas></div>
+  <div class="mesa">
+    <div id="filtros" class="segmentos" role="group" aria-label="Aspecto de la página">
+      <button type="button" data-valor="limpio">Limpio</button><button type="button" data-valor="bn">Blanco y negro</button><button type="button" data-valor="gris">Grises</button><button type="button" data-valor="original">Original</button>
+    </div>
+    <button id="filtroTodas" class="enlace" type="button">Usar este aspecto en todas las páginas</button>
+    <div class="herramientas">
+      <button id="recortar" type="button"><svg><use href="#i-recorte"/></svg>Recortar</button>
+      <button id="girar" type="button"><svg><use href="#i-girar"/></svg>Girar</button>
+      <button id="eliminarPagina" type="button"><svg><use href="#i-tacho"/></svg>Eliminar</button>
+    </div>
+  </div>
+</main>
+
+<!-- ============ Camara ============ -->
+<div id="camara" class="vista oscura" hidden>
+  <div class="camara-alta">
+    <button class="ico" data-volver type="button" aria-label="Cerrar la cámara"><svg><use href="#i-cerrar"/></svg></button>
+    <button id="autom" class="llave" type="button" aria-pressed="false">Foto automática</button>
+    <button id="linterna" class="ico" type="button" aria-label="Luz" aria-pressed="false" hidden><svg><use href="#i-luz"/></svg></button>
+  </div>
+  <div id="escena"><video id="video" playsinline muted autoplay></video><canvas id="guia"></canvas><p id="pista" role="status"></p></div>
+  <div class="camara-baja">
+    <div id="ultima"></div>
+    <button id="disparar" type="button" aria-label="Sacar la foto"></button>
+    <button id="camaraLista" type="button" disabled>Listo</button>
+  </div>
+</div>
+
+<!-- ============ Recorte ============ -->
+<div id="recorte" class="vista oscura" hidden>
+  <p class="ayuda">Llevá las esquinas a los bordes de la hoja.</p>
+  <canvas id="lienzoRecorte"></canvas>
+  <div class="recorte-opciones">
+    <button id="recorteDetectar" type="button">Detectar la hoja</button>
+    <button id="recorteTodo" type="button">Toda la foto</button>
+  </div>
+  <div class="recorte-baja">
+    <button data-volver type="button">Cancelar</button>
+    <button id="recorteListo" class="principal" type="button">Listo</button>
+  </div>
+</div>
+
+<!-- ============ Paneles que suben desde abajo ============ -->
+<dialog id="agregar" class="panel">
+  <h2>Agregar páginas</h2>
+  <button type="button" data-agregar="camara"><svg><use href="#i-camara"/></svg>Con la cámara</button>
+  <button type="button" data-agregar="fotos"><svg><use href="#i-foto"/></svg>Fotos del teléfono</button>
+  <button type="button" data-agregar="word"><svg><use href="#i-word"/></svg>Un documento de Word</button>
+</dialog>
+
+<dialog id="ajustes" class="panel">
+  <h2>Ajustes</h2>
+  <h3>Colores de la app</h3>
+  <div id="paletas" role="group" aria-label="Colores de la app">
+    <button type="button" data-valor="frambuesa"><i></i>Frambuesa</button><button type="button" data-valor="violeta"><i></i>Violeta</button><button type="button" data-valor="petroleo"><i></i>Petróleo</button><button type="button" data-valor="grafito"><i></i>Grafito</button>
+  </div>
+</dialog>
+
+<dialog id="listo" class="panel">
+  <h2 id="listoTitulo"></h2>
+  <p id="listoDetalle"></p>
+  <button type="button" id="compartir" class="principal"><svg><use href="#i-compartir"/></svg>Compartir</button>
+  <button type="button" id="guardar"><svg><use href="#i-bajar"/></svg>Guardar en el teléfono</button>
+</dialog>
+
+<div id="espera" hidden role="status"><div class="barrido"></div><p id="esperaTexto"></p></div>
+<div id="toast" hidden role="status"><span id="toastTexto"></span><button id="toastBoton" type="button" hidden>Deshacer</button></div>
+
+<input type="file" id="entradaCamara" accept="image/*" capture="environment" hidden>
+<input type="file" id="entradaFotos" accept="image/*" multiple hidden>
+<input type="file" id="entradaWord" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+<div id="tallerWord" aria-hidden="true"></div>
+
+<script src="js/motor.js"></script>
+<script src="js/guardado.js"></script>
+<script src="js/imagen.js"></script>
+<script src="js/word.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/camara.js"></script>
+<script src="js/recorte.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
