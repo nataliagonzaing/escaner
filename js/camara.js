@@ -10,7 +10,7 @@ const Camara = (() => {
   const video = $("#video"), guia = $("#guia"), pista = $("#pista"), escena = $("#escena");
   let flujo = null, reloj = 0, alSacar = null, marco = null, perdidas = 0, quieta = 0, ocupada = false, yaSalio = false;
   let auto = false;
-  try { auto = localStorage.getItem("fotoAutomatica") === "1"; } catch (e) {}
+  try { auto = localStorage.getItem("escaner.fotoAutomatica") === "1"; } catch (e) {}
 
   async function abrir(cuandoSaca) {
     alSacar = cuandoSaca;
@@ -106,7 +106,7 @@ const Camara = (() => {
   $("#autom").addEventListener("click", (e) => {
     auto = !auto; yaSalio = false; quieta = 0;
     e.currentTarget.setAttribute("aria-pressed", auto);
-    try { localStorage.setItem("fotoAutomatica", auto ? "1" : "0"); } catch (err) {}
+    try { localStorage.setItem("escaner.fotoAutomatica", auto ? "1" : "0"); } catch (err) {}
   });
   $("#linterna").addEventListener("click", async (e) => {
     const b = e.currentTarget, on = b.getAttribute("aria-pressed") !== "true";

@@ -114,7 +114,7 @@ const App = (() => {
   }
   function ajustesPreferidos() {
     const base = { hoja: "a4", margen: "0", calidad: "normal" };
-    try { return { ...base, ...JSON.parse(localStorage.getItem("ajustes") || "{}") }; } catch (e) { return base; }
+    try { return { ...base, ...JSON.parse(localStorage.getItem("escaner.ajustes") || "{}") }; } catch (e) { return base; }
   }
   async function cargarDocumento(id) {
     vencerAviso();
@@ -186,7 +186,7 @@ const App = (() => {
   $$("[data-ajuste] button").forEach((b) => b.addEventListener("click", async () => {
     actual.doc[b.parentNode.dataset.ajuste] = b.dataset.valor; dibujarAjustes();
     const { hoja, margen, calidad } = actual.doc;
-    try { localStorage.setItem("ajustes", JSON.stringify({ hoja, margen, calidad })); } catch (e) {}
+    try { localStorage.setItem("escaner.ajustes", JSON.stringify({ hoja, margen, calidad })); } catch (e) {}
     await guardarDocumento();
   }));
   $("#nombre").addEventListener("change", async (e) => {
@@ -363,7 +363,7 @@ const App = (() => {
   }
   $$("#paletas button").forEach((b) => b.addEventListener("click", () => {
     ponerPaleta(b.dataset.valor);
-    try { localStorage.setItem("paleta", b.dataset.valor); } catch (e) {}
+    try { localStorage.setItem("escaner.paleta", b.dataset.valor); } catch (e) {}
   }));
   $("#abrirAjustes").addEventListener("click", () => abrirPanel("ajustes"));
   ponerPaleta(document.documentElement.dataset.paleta || "frambuesa");
