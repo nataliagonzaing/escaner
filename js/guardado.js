@@ -4,7 +4,7 @@
    los documentos quedan en el telefono y no salen a internet.
 
    docs:    { id, nombre, creado, modificado, hoja, margen, calidad, paginas:[ids], mini }
-   paginas: { id, tipo:'foto'|'word'|'dni', original, puntos, filtro, rot, mini, borrados, firmas }
+   paginas: { id, tipo:'foto'|'word'|'dni', original, puntos, filtro, ajustes, rot, mini, borrados, trazos, firmas, ocr }
             original y mini son imagenes JPEG (Blob). Las de DNI tienen caras:[{original,puntos,rot}].
    varios:  { id:'firma', img }
    ========================================================= */

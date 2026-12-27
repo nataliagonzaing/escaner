@@ -2,9 +2,10 @@
    Cada vez que se cambia algun archivo hay que subir el numero de CACHE,
    si no el telefono sigue mostrando la version vieja. */
 const CACHE = "escaner-v4";
+const PESADOS = "pesados-escaner-1";   // no cambia con cada version
 const ARCHIVOS = [
   "./", "./index.html", "./manifest.webmanifest", "./css/app.css", "./fuentes/atkinson.woff2",
-  "./js/motor.js", "./js/guardado.js", "./js/imagen.js", "./js/word.js", "./js/pdf.js", "./js/camara.js", "./js/recorte.js", "./js/retoque.js", "./js/app.js",
+  "./js/motor.js", "./js/guardado.js", "./js/imagen.js", "./js/word.js", "./js/pdf.js", "./js/texto.js", "./js/copia.js", "./js/camara.js", "./js/recorte.js", "./js/retoque.js", "./js/app.js",
   "./lib/jspdf.umd.min.js", "./lib/jszip.min.js", "./lib/docx-preview.min.js", "./lib/html2canvas.min.js",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"
 ];
@@ -25,7 +26,11 @@ self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method === "POST" && u.pathname.endsWith("/compartir")) { e.respondWith(recibir(e.request)); return; }
   if (e.request.method !== "GET" || u.origin !== location.origin) return;
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((guardado) => guardado || fetch(e.request)));
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((guardado) => guardado || fetch(e.request).then((r) => {
+    // Los lectores de texto y de PDF pesan varios MB: se guardan recien la primera vez que se usan.
+    if (r.ok && u.pathname.includes("/lib/pesado/")) { const copia = r.clone(); e.waitUntil(caches.open(PESADOS).then((c) => c.put(e.request, copia))); }
+    return r;
+  })));
 });
 
 // Otra app compartio fotos con esta: se dejan en un cache aparte y se abre la app.

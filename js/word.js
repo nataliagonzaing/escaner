@@ -33,7 +33,7 @@ const Word = (() => {
         const altoHoja = parseFloat(est.minHeight) || hoja.offsetWidth * 1.414;
         const c = await window.html2canvas(hoja, { scale: escala, backgroundColor: "#ffffff", logging: false });
         for (const parte of cortar(c, altoHoja * escala, parseFloat(est.paddingTop) * escala, parseFloat(est.paddingBottom) * escala)) {
-          const p = { id: Imagen.nuevoId(), tipo: "word", original: await Imagen.aBlob(parte, 0.92), puntos: null, filtro: "original", rot: 0, mini: null };
+          const p = { id: Imagen.nuevoId(), tipo: "foto", original: await Imagen.aBlob(parte, 0.92), puntos: null, filtro: "original", rot: 0, mini: null };
           p.mini = await Imagen.miniatura(p, parte);
           salen.push(p);
         }

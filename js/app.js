@@ -4,12 +4,13 @@
 const App = (() => {
   "use strict";
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const VERSION = "3.2";    // se ve en Ajustes; subirla junto con CACHE en sw.js
+  const VERSION = "3.3";    // se ve en Ajustes; subirla junto con CACHE en sw.js
   const VISTAS = ["inicio", "documento", "pagina", "camara", "recorte", "retoque"];
   let actual = null;        // { doc, paginas } del documento abierto
   let indice = 0;           // pagina que se esta mirando
   let vista = "inicio";
-  let pdfListo = null;
+  let listos = [];           // archivos recien creados, para compartir o guardar
+  let alVolver = null;       // que hacer cuando termine de volver una pantalla
 
   /* ---------- Navegacion: el boton Atras del telefono vuelve una pantalla ---------- */
   function mostrar(v) {
@@ -34,8 +35,9 @@ const App = (() => {
     if (v === "documento" && vista === "camara" && !actual.paginas.length && !Camara.sacando() && !fallaCamara) { mostrar(v); history.back(); return; }
     if (v === "documento") dibujarDocumento();
     if (v === "camara" || v === "recorte" || v === "retoque") { history.back(); return; }   // no se vuelve a entrar con Adelante
-    if (v === "pagina") dibujarPagina();
+    if (v === "pagina") { if (!actual.paginas[indice]) { history.back(); return; } dibujarPagina(); }
     mostrar(v);
+    const f = alVolver; alVolver = null; if (f) f();
   });
   $$("[data-volver]").forEach((b) => b.addEventListener("click", volver));
 
@@ -76,7 +78,11 @@ const App = (() => {
   function dibujarLista() {
     const busca = $("#buscar").hidden ? "" : sinTildes($("#buscar").value.trim()), ul = $("#documentos");
     soltarUrls("inicio"); ul.textContent = "";
-    $("#sinDocumentos").hidden = lista.length > 0;
+    $("#sinDocumentos").hidden = lista.length > 0; $("#eleccion").hidden = !eligiendo;
+    if (eligiendo) {
+      const n = eligiendo.length; $("#eleccionTexto").textContent = n ? (n === 1 ? "1 documento elegido" : n + " elegidos. Se juntan en ese orden.") : "Tocá los documentos en el orden en que los querés juntar.";
+      $("#eleccionJuntar").disabled = n < 2; $("#eleccionEliminar").disabled = !n;
+    }
     lista.filter((d) => sinTildes(d.nombre).includes(busca)).forEach((d) => {
       const li = document.createElement("li"), b = document.createElement("button");
       b.className = "abrir"; b.type = "button";
@@ -85,6 +91,12 @@ const App = (() => {
       n.textContent = d.nombre;
       s.textContent = cuantas(d.paginas.length) + ", " + cuando(d.modificado);
       t.append(n, s); b.append(im, t);
+      if (eligiendo) {
+        const n = eligiendo.indexOf(d.id); b.setAttribute("aria-pressed", n >= 0); b.classList.add("elegible");
+        const m = document.createElement("i"); m.textContent = n >= 0 ? n + 1 : ""; b.prepend(m);
+        b.addEventListener("click", () => { if (n >= 0) eligiendo.splice(n, 1); else eligiendo.push(d.id); dibujarLista(); });
+        li.append(b); ul.append(li); return;
+      }
       b.addEventListener("click", () => abrirDocumento(d.id));
       const c = document.createElement("button");
       c.className = "ico"; c.type = "button"; c.innerHTML = icono("compartir"); c.setAttribute("aria-label", "Compartir " + d.nombre);
@@ -93,8 +105,27 @@ const App = (() => {
     });
   }
   $("#buscar").addEventListener("input", dibujarLista);
+  // Elegir varios documentos, para juntarlos o eliminarlos.
+  let eligiendo = null;
+  function elegirVarios(si) { eligiendo = si ? [] : null; dibujarLista(); $("#flotante").hidden = true; if (si) $("#documentos").scrollIntoView({ block: "center" }); }
+  $("#juntarDocs").addEventListener("click", () => { if (lista.length) elegirVarios(!eligiendo); else avisar("Todavía no hay documentos para juntar."); });
+  $("#eleccionNo").addEventListener("click", () => elegirVarios(false));
+  $("#eleccionJuntar").addEventListener("click", async () => {
+    const ids = eligiendo; esperar("Juntando los documentos…"); await respiro();
+    const docs = lista.filter((d) => ids.includes(d.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    documentoNuevo(docs[0].nombre + " y " + (docs.length === 2 ? docs[1].nombre : docs.length - 1 + " más"));
+    for (const d of docs) for (const id of d.paginas) { const p = await Guardado.pagina(id); if (p) await sumarPaginas([{ ...p, id: Imagen.nuevoId() }]); }
+    eligiendo = null; esperar(""); dibujarDocumento(); ir("documento"); avisar("Quedaron juntos en un documento nuevo. Los originales siguen en la lista.");
+  });
+  $("#eleccionEliminar").addEventListener("click", async () => {
+    const docs = lista.filter((d) => eligiendo.includes(d.id));
+    for (const d of docs) await Guardado.borrarDocumento({ id: d.id, paginas: [] });
+    eligiendo = null; await dibujarInicio();
+    avisar(docs.length === 1 ? "Se eliminó " + docs[0].nombre : "Se eliminaron " + docs.length + " documentos", async () => { for (const d of docs) await Guardado.guardarDocumento(d); await dibujarInicio(); },
+      async () => { for (const d of docs) await Guardado.borrarDocumento(d).catch(() => {}); });
+  });
   // Cuando el boton grande queda fuera de la vista, aparece uno flotante.
-  new IntersectionObserver(([e]) => { $("#flotante").hidden = e.isIntersecting || vista !== "inicio"; }, { rootMargin: "-40px 0px 0px" }).observe($("#escanear .rotulo"));
+  new IntersectionObserver(([e]) => { $("#flotante").hidden = e.isIntersecting || vista !== "inicio" || !!eligiendo; }, { rootMargin: "-40px 0px 0px" }).observe($("#escanear .rotulo"));
   $("#flotante").addEventListener("click", () => abrirCamara());
   const cuantas = (n) => n === 1 ? "1 página" : n + " páginas";
   function cuando(ms) {
@@ -120,7 +151,7 @@ const App = (() => {
     };
   }
   function ajustesPreferidos() {
-    const base = { hoja: "a4", margen: "0", calidad: "normal" };
+    const base = { hoja: "a4", margen: "0", calidad: "normal", numerar: "0" };
     try { return { ...base, ...JSON.parse(localStorage.getItem("escaner.ajustes") || "{}") }; } catch (e) { return base; }
   }
   async function cargarDocumento(id) {
@@ -162,7 +193,7 @@ const App = (() => {
       v.className = "ver"; v.type = "button"; v.setAttribute("aria-label", "Abrir la página " + (i + 1));
       im.alt = ""; im.src = url("documento", p.mini); n.className = "num"; n.textContent = i + 1;
       const ed = document.createElement("span"); ed.className = "editar"; ed.textContent = "Editar";
-      v.append(im, n, ed); v.addEventListener("click", () => { indice = i; dibujarPagina(); ir("pagina"); });
+      v.append(im, n, ed); v.addEventListener("click", () => abrirPagina(i));
       li.append(v);
       if (paginas.length > 1) {
         const m = document.createElement("div"); m.className = "mover";
@@ -181,15 +212,16 @@ const App = (() => {
     s.className = "sumar"; s.type = "button"; s.innerHTML = icono("mas") + "Agregar páginas";
     s.addEventListener("click", () => abrirPanel("agregar"));
     li.append(s); ul.append(li);
-    $("#crear").disabled = !paginas.length;
+    $("#crear").disabled = $("#otroFormato").disabled = !paginas.length;
     dibujarAjustes();
   }
   function dibujarAjustes() {
     const doc = actual.doc, dicho = [];
     $$("[data-ajuste]").forEach((g) => [...g.children].forEach((b) => {
-      const si = String(doc[g.dataset.ajuste]) === b.dataset.valor; b.setAttribute("aria-pressed", si);
-      if (si && g.dataset.ajuste !== "margen") dicho.push(b.textContent.toLowerCase().replace("a4", "A4"));
+      const si = String(doc[g.dataset.ajuste] || "0") === b.dataset.valor; b.setAttribute("aria-pressed", si);
+      if (si && (g.dataset.ajuste === "hoja" || g.dataset.ajuste === "calidad")) dicho.push(b.textContent.toLowerCase().replace("a4", "A4"));
     }));
+    if (document.activeElement !== $("#agua")) $("#agua").value = doc.agua || "";
     $("#resumenOpciones").textContent = dicho.join(", ");
   }
   $$("[data-ajuste] button").forEach((b) => b.addEventListener("click", async () => {
@@ -198,6 +230,7 @@ const App = (() => {
     try { localStorage.setItem("escaner.ajustes", JSON.stringify({ hoja, margen, calidad })); } catch (e) {}
     await guardarDocumento();
   }));
+  $("#agua").addEventListener("change", async (e) => { if (actual) { actual.doc.agua = e.target.value.trim(); await guardarDocumento(); } });
   $("#nombre").addEventListener("change", async (e) => {
     if (!actual) return;
     actual.doc.nombre = e.target.value.trim() || actual.doc.nombre; e.target.value = actual.doc.nombre; await guardarDocumento();
@@ -218,16 +251,18 @@ const App = (() => {
   /* =========================================================
      Entradas: camara, fotos y Word
      ========================================================= */
-  let fotosHechas = 0, modo = "hojas", dniAMedias = null;   // dniAMedias: pagina de DNI a la que le falta el dorso
+  let fotosHechas = 0, modo = "hoja", dniAMedias = null, repetida = null;   // dniAMedias: pagina de DNI a la que le falta el dorso
+  const CONSIGNAS = { hoja: ["Apuntá a la hoja", "Hoja encontrada"], varias: ["Apuntá a la hoja", "Hoja encontrada"], texto: ["Apuntá al texto", "Hoja encontrada"] };
   function ponerModo(m, pagina) {
     modo = m; dniAMedias = pagina || null;
     $$("#modos button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.valor === m));
     if (m === "dni") Camara.indicar(dniAMedias ? "Ahora el dorso del DNI" : "Poné el frente del DNI", dniAMedias ? "Dorso encontrado" : "Frente encontrado");
-    else Camara.indicar("Apuntá a la hoja", "Hoja encontrada");
+    else { Camara.indicar(...CONSIGNAS[m]); if (m !== "texto") try { localStorage.setItem("escaner.modo", m); } catch (e) {} }
   }
   $$("#modos button").forEach((b) => b.addEventListener("click", () => ponerModo(b.dataset.valor)));
-  async function abrirCamara(como = "hojas", pagina) {
-    ponerModo(como, pagina);
+  const modoHabitual = () => { try { return localStorage.getItem("escaner.modo") === "varias" ? "varias" : "hoja"; } catch (e) { return "hoja"; } };
+  async function abrirCamara(como, pagina, otraVez) {
+    ponerModo(como || modoHabitual(), pagina); repetida = otraVez || null; $("#modos").hidden = !!repetida;
     vencerAviso();
     const desdeInicio = vista === "inicio"; if (desdeInicio) documentoNuevo();
     fotosHechas = 0; $("#ultima").textContent = ""; $("#camaraLista").disabled = true; $("#pista").textContent = "Abriendo la cámara…";
@@ -259,11 +294,19 @@ const App = (() => {
     }
   }
   async function fotoSacada(blob) {
-    if (modo === "dni") return caraSacada(blob);
-    const p = await Imagen.nuevaPagina(blob, filtroHabitual());
+    if (modo === "dni" && !repetida) return caraSacada(blob);
+    const p = await Imagen.nuevaPagina(blob, actual && actual.doc.filtro);
     if (!actual) return;
+    if (repetida) {       // la foto nueva ocupa el lugar de la vieja
+      const { original, puntos, filtro, mini } = p; Object.assign(repetida, { original, puntos, filtro, mini, tipo: "foto", rot: 0, borrados: [], trazos: [], firmas: [], ocr: null });
+      await Guardado.guardarPagina(repetida).catch(falloGuardado); await guardarDocumento(); if (vista === "camara") volver(); return;
+    }
     await sumarPaginas([p]);
-    mostrarUltima(p);
+    if (vista !== "camara") return;
+    if (modo === "varias") return mostrarUltima(p);
+    // Una hoja o Texto: se pasa directo a verla, para elegir el efecto.
+    const n = actual.paginas.length - 1, leer = modo === "texto";
+    alVolver = () => { abrirPagina(n); if (leer) leerPagina(); }; volver();
   }
   function mostrarUltima(p) {
     fotosHechas++;
@@ -271,30 +314,36 @@ const App = (() => {
     const im = document.createElement("img"), n = document.createElement("b"); im.alt = ""; im.src = url("camara", p.mini); n.textContent = fotosHechas;
     caja.append(im, n); $("#camaraLista").disabled = false;
   }
-  $("#camaraLista").addEventListener("click", volver);
-  const filtroHabitual = () => { const f = actual && actual.paginas.filter((p) => p.tipo === "foto"); return f && f.length ? f[f.length - 1].filtro : "limpio"; };
+  // Si se saco una sola, se abre para editarla; si son varias, se ve el documento.
+  $("#camaraLista").addEventListener("click", () => { if (fotosHechas === 1 && modo === "varias") { const n = actual.paginas.length - 1; alVolver = () => abrirPagina(n); } volver(); });
 
   async function recibir(archivos) {
     archivos = [...archivos]; if (!archivos.length) return;
     vencerAviso();
-    const words = archivos.filter((a) => /\.docx$/i.test(a.name)), fotos = archivos.filter((a) => a.type.startsWith("image/"));
+    const esWord = (a) => /\.docx$/i.test(a.name) || /wordprocessingml/.test(a.type), esPdf = (a) => /\.pdf$/i.test(a.name) || a.type === "application/pdf";
+    const papeles = archivos.filter((a) => esWord(a) || esPdf(a)), fotos = archivos.filter((a) => a.type.startsWith("image/"));
     const nuevo = !actual; let fallas = 0;
-    if (nuevo) documentoNuevo(words.length ? words[0].name.replace(/\.docx$/i, "") : "");
+    if (nuevo) documentoNuevo(papeles.length ? papeles[0].name.replace(/\.(docx|pdf)$/i, "") : "");
+    const habia = actual.paginas.length;
     try {
       for (let i = 0; i < fotos.length; i++) {
         esperar(fotos.length > 1 ? "Preparando la foto " + (i + 1) + " de " + fotos.length + "…" : "Buscando la hoja en la foto…"); await respiro();
-        try { await sumarPaginas([await Imagen.nuevaPagina(fotos[i], filtroHabitual())]); } catch (e) { fallas++; }
+        try { await sumarPaginas([await Imagen.nuevaPagina(fotos[i], actual.doc.filtro)]); } catch (e) { fallas++; }
       }
-      for (const w of words) {
-        esperar("Leyendo el Word…"); await respiro();
-        try { await sumarPaginas(await Word.paginas(w, esperar)); } catch (e) { fallas++; }
+      for (const a of papeles) {
+        esperar("Leyendo el archivo…"); await respiro();
+        try { await sumarPaginas(await (esPdf(a) ? Pdf : Word)[esPdf(a) ? "abrir" : "paginas"](a, esperar)); } catch (e) { fallas++; }
       }
     } finally { esperar(""); }
-    const raros = archivos.length - words.length - fotos.length;
+    const raros = archivos.length - papeles.length - fotos.length, sumadas = actual.paginas.length - habia;
     if (!actual.paginas.length) { if (nuevo) actual = null; }
-    else { dibujarDocumento(); if (vista === "inicio") ir("documento"); }
-    if (raros) avisar("Ese archivo no se puede abrir. Sirven fotos y Word terminados en .docx.");
-    else if (fallas) avisar(words.length ? "No pude leer ese Word. Probá guardarlo de nuevo como .docx." : "Una de las fotos no se pudo leer. Probá con otra.");
+    else {
+      dibujarDocumento(); if (vista === "inicio") ir("documento");
+      if (sumadas === 1 && fotos.length === 1 && vista === "documento") abrirPagina(actual.paginas.length - 1);   // una sola foto: directo a los efectos
+    }
+    if (raros) avisar("Ese archivo no se puede abrir. Sirven fotos, PDF y Word terminados en .docx.");
+    else if (fallas) avisar(papeles.length ? "No pude abrir ese archivo. Si es un Word, probá guardarlo de nuevo como .docx." : "Una de las fotos no se pudo leer. Probá con otra.");
+    return sumadas;
   }
   // Fotos elegidas sin salir de la camara: siguen el mismo camino que las sacadas.
   $("#camaraGaleria").addEventListener("click", () => $("#entradaGaleria").click());
@@ -315,22 +364,30 @@ const App = (() => {
       esperar("Preparando el DNI…"); await respiro();
       if (dniAMedias) await caraSacada(fotos[0]);
       else { const caras = []; for (const f of fotos) caras.push(await Imagen.nuevaCara(f)); await sumarPaginas([await Imagen.paginaDni(caras)]); }
-      dibujarDocumento(); if (vista === "pagina") dibujarPagina();
+      dibujarDocumento(); if (vista === "pagina") dibujarPagina(); else if (vista === "inicio") ir("documento");
     } catch (err) { avisar("Una de las fotos no se pudo leer. Probá con otra."); }
     dniAMedias = null; esperar("");
   });
-  ["entradaCamara", "entradaFotos", "entradaWord"].forEach((id) => $("#" + id).addEventListener("change", (e) => { const a = [...e.target.files]; e.target.value = ""; recibir(a); }));
+  ["entradaCamara", "entradaFotos", "entradaArchivo"].forEach((id) => $("#" + id).addEventListener("change", (e) => { const a = [...e.target.files]; e.target.value = ""; recibir(a); }));
 
   $("#escanear").addEventListener("click", () => abrirCamara());
   $("#escanearDni").addEventListener("click", () => abrirCamara("dni"));
   $("#elegirFotos").addEventListener("click", () => $("#entradaFotos").click());
-  $("#abrirWord").addEventListener("click", () => $("#entradaWord").click());
+  $("#abrirArchivo").addEventListener("click", () => $("#entradaArchivo").click());
+  $("#sacarTexto").addEventListener("click", () => abrirCamara("texto"));
+  $("#firmarAlgo").addEventListener("click", () => $("#entradaFirmar").click());
+  $("#entradaFirmar").addEventListener("change", async (e) => {
+    const a = [...e.target.files]; e.target.value = ""; const n = await recibir(a); if (!n) return;
+    // Lo comun es firmar al final: se abre la ultima hoja.
+    if (vista === "documento") abrirPagina(actual.paginas.length - 1);
+    retocar("firmar");
+  });
   $$("[data-agregar]").forEach((b) => b.addEventListener("click", () => {
     $("#agregar").close();
     const q = b.dataset.agregar;
     if (q === "dni") { if (usarCamaraComun) { dniAMedias = null; $("#entradaDni").click(); avisar("Elegí las dos fotos: primero el frente y después el dorso."); } else abrirCamara("dni"); }
     else if (q === "camara") { if (usarCamaraComun) $("#entradaCamara").click(); else abrirCamara(); }
-    else $(q === "fotos" ? "#entradaFotos" : "#entradaWord").click();
+    else $(q === "fotos" ? "#entradaFotos" : "#entradaArchivo").click();
   }));
   function abrirPanel(id) { const d = $("#" + id); if (!d.open) d.showModal(); }
   $$("dialog").forEach((d) => d.addEventListener("click", (e) => { if (e.target === d) d.close(); }));   // tocar afuera cierra
@@ -339,33 +396,85 @@ const App = (() => {
      Una pagina
      ========================================================= */
   let turno = 0;
-  async function dibujarPagina() {
-    const p = actual.paginas[indice], este = ++turno;
-    $("#paginaTitulo").textContent = "Página " + (indice + 1) + " de " + actual.paginas.length;
+  function abrirPagina(i) { indice = i; $("#luces").hidden = true; $("#efectos").hidden = false; dibujarPagina(); ir("pagina"); }
+  const laPagina = () => actual.paginas[indice];
+  async function dibujarPagina(soloImagen) {
+    const p = laPagina(), este = ++turno, varias = actual.paginas.length > 1, dni = p.tipo === "dni";
+    $("#paginaTitulo").textContent = varias ? (indice + 1) + " de " + actual.paginas.length : "Una página";
+    $("#paginaAnterior").hidden = $("#paginaSiguiente").hidden = !varias;
     $("#paginaAnterior").disabled = indice === 0; $("#paginaSiguiente").disabled = indice === actual.paginas.length - 1;
-    const foto = p.tipo === "foto", dni = p.tipo === "dni";
-    $("#filtros").hidden = !foto && !dni; $("#recortar").hidden = !foto; $("#girar").hidden = dni;
+    ["recortar", "girar", "repetir"].forEach((id) => { $("#" + id).hidden = dni; });
     $("#dniFrente").hidden = $("#dniDorso").hidden = !dni;
     if (dni) $("#dniDorso span").textContent = p.caras[1] ? "Dorso" : "Falta dorso";
-    $("#filtroTodas").hidden = !foto || actual.paginas.filter((q) => q.tipo === "foto" && q.filtro !== p.filtro).length === 0;
-    [...$("#filtros").children].forEach((b) => b.setAttribute("aria-pressed", b.dataset.valor === p.filtro));
+    $("#filtroTodas").disabled = !varias; $("#ajustarLuz").setAttribute("aria-pressed", !$("#luces").hidden);
+    $$("[data-luz]").forEach((r) => { r.value = (p.ajustes || {})[r.dataset.luz] || 0; });
+    $$("#efectos button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.valor === p.filtro));
     await respiro();
     const c = await Imagen.procesar(p, 1500);
     if (este !== turno) return;         // ya se paso a otra pagina
     const v = $("#vistaPagina"); v.width = c.width; v.height = c.height; v.getContext("2d").drawImage(c, 0, 0);
+    if (soloImagen !== true) dibujarEfectos(p, este);
   }
-  async function cambio(p) {
-    dibujarPagina();
+  // La tira de efectos: cada boton muestra ESTA pagina con ese efecto.
+  async function dibujarEfectos(p, este) {
+    const chica = await Imagen.limpia({ ...p, filtro: "original", ajustes: null }, 240); if (este !== turno) return;
+    const o = Imagen.pixeles(chica), caja = $("#efectos"), corrida = caja.scrollLeft; caja.textContent = "";
+    for (const [valor, nombre] of Motor.EFECTOS) {
+      const b = document.createElement("button"), c = Imagen.lienzo(o.width, o.height), t = document.createElement("span");
+      c.getContext("2d").putImageData(new ImageData((p.tipo === "dni" ? Motor.filtrarTarjeta : Motor.filtrar)(new Uint8ClampedArray(o.data), o.width, o.height, valor), o.width, o.height), 0, 0);
+      b.type = "button"; b.dataset.valor = valor; b.setAttribute("aria-pressed", valor === p.filtro); t.textContent = nombre; b.append(c, t);
+      b.addEventListener("click", () => { const q = laPagina(); q.filtro = valor; actual.doc.filtro = valor; $$("#efectos button").forEach((x) => x.setAttribute("aria-pressed", x === b)); cambio(q, true); });
+      caja.append(b);
+    }
+    caja.scrollLeft = corrida;
+    const el = caja.querySelector("[aria-pressed=true]"); if (el && !corrida) caja.scrollLeft = Math.max(0, el.offsetLeft - caja.clientWidth / 2 + 40);
+  }
+  /* Guarda la pagina despues de un cambio. Si solo cambio el aspecto, el texto leido
+     sigue valiendo; si se movio, borro o tapo algo, hay que leerlo de nuevo. */
+  async function cambio(p, soloAspecto) {
+    if (!soloAspecto) p.ocr = null;
+    dibujarPagina(soloAspecto);
     p.mini = await Imagen.miniatura(p);
     try { await Guardado.guardarPagina(p); } catch (e) { falloGuardado(); }
     await guardarDocumento();
   }
-  $$("#filtros button").forEach((b) => b.addEventListener("click", () => { const p = actual.paginas[indice]; p.filtro = b.dataset.valor; cambio(p); }));
+  // Brillo, contraste, color y nitidez: se ve mientras se mueve y se guarda al soltar.
+  $("#ajustarLuz").addEventListener("click", () => { const l = $("#luces"); l.hidden = !l.hidden; $("#efectos").hidden = !l.hidden; $("#ajustarLuz").setAttribute("aria-pressed", !l.hidden); });
+  let relojLuz = 0;
+  $$("[data-luz]").forEach((r) => {
+    r.addEventListener("input", () => { const p = laPagina(); p.ajustes = { ...p.ajustes, [r.dataset.luz]: +r.value }; clearTimeout(relojLuz); relojLuz = setTimeout(() => dibujarPagina(true), 90); });
+    r.addEventListener("change", () => { clearTimeout(relojLuz); cambio(laPagina(), true); });
+  });
+  $("#lucesCero").addEventListener("click", () => { const p = laPagina(); p.ajustes = null; cambio(p, true); });
   $("#filtroTodas").addEventListener("click", async () => {
-    const f = actual.paginas[indice].filtro, otras = actual.paginas.filter((q) => q.tipo === "foto" && q.filtro !== f);
+    const { filtro, ajustes, id } = laPagina();
     esperar("Cambiando las páginas…"); await respiro();
-    for (const q of otras) { q.filtro = f; q.mini = await Imagen.miniatura(q); await Guardado.guardarPagina(q).catch(falloGuardado); }
-    await guardarDocumento(); esperar(""); dibujarPagina(); avisar("Todas las páginas quedaron igual");
+    for (const q of actual.paginas) if (q.id !== id) { q.filtro = filtro; q.ajustes = ajustes ? { ...ajustes } : null; q.mini = await Imagen.miniatura(q); await Guardado.guardarPagina(q).catch(falloGuardado); }
+    actual.doc.filtro = filtro; await guardarDocumento(); esperar(""); avisar("Todas las páginas quedaron con este aspecto");
+  });
+  $("#repetir").addEventListener("click", () => abrirCamara("hoja", null, laPagina()));
+  $("#unaImagen").addEventListener("click", async () => {
+    esperar("Preparando la imagen…"); await respiro();
+    try { const f = await Pdf.imagenes(actual.doc, [laPagina()], esperar); esperar(""); mostrarListos(f, "Imagen JPG"); } catch (e) { esperar(""); avisar("No se pudo preparar la imagen."); }
+  });
+
+  /* ---------- Leer el texto ---------- */
+  async function leerPagina() {
+    const p = laPagina();
+    try {
+      const o = await Texto.leer(p, esperar); esperar(""); await Guardado.guardarPagina(p).catch(() => {});
+      if (!o.parrafos.length) { avisar("No encontré texto. Probá con más luz, más cerca y letra impresa."); return; }
+      $("#leidoTexto").value = o.parrafos.join("\n\n"); abrirPanel("leido");
+    } catch (e) { esperar(""); avisar("No pude leer el texto. La primera vez hace falta internet."); }
+  }
+  $("#leer").addEventListener("click", leerPagina);
+  $("#leidoCopiar").addEventListener("click", async () => {
+    const t = $("#leidoTexto");
+    try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand("copy"); }
+    $("#leido").close(); avisar("Texto copiado");
+  });
+  $("#leidoWord").addEventListener("click", async () => {
+    const f = await Texto.aWord(actual.doc.nombre, [$("#leidoTexto").value.split(/\n+/).filter((l) => l.trim())]); $("#leido").close(); mostrarListos([f], "Word");
   });
   $("#girar").addEventListener("click", () => { const p = actual.paginas[indice]; Imagen.girar(p); cambio(p); });
   $("#recortar").addEventListener("click", async () => {
@@ -386,8 +495,10 @@ const App = (() => {
   $("#dniDorso").addEventListener("click", () => recortarCara(1));
   async function retocar(cual) {
     const p = actual.paginas[indice]; ir("retoque");
-    await Retoque.abrir(p, cual, (borrados, firmas) => { p.borrados = borrados; p.firmas = firmas; volver(); cambio(p); });
+    await Retoque.abrir(p, cual, (cosas) => { Object.assign(p, cosas); volver(); cambio(p); });
   }
+  $("#dibujar").addEventListener("click", () => retocar("dibujar"));
+  $("#escribir").addEventListener("click", () => retocar("escribir"));
   $("#borrador").addEventListener("click", () => retocar("borrar"));
   $("#firmar").addEventListener("click", () => retocar("firmar"));
   $("#eliminarPagina").addEventListener("click", async () => {
@@ -408,30 +519,65 @@ const App = (() => {
   /* =========================================================
      Crear y compartir el PDF
      ========================================================= */
-  async function crearPdf() {
+  function claveBien() {
     const clave = $("#clave").value.trim();
-    if (/[^\x21-\x7e]/.test(clave)) { $("#opciones").open = true; $("#clave").focus(); $("#clave").scrollIntoView({ block: "center" }); avisar("La contraseña va sin espacios, tildes ni eñes."); return; }
+    if (!/[^\x21-\x7e]/.test(clave)) return true;
+    $("#opciones").open = true; $("#clave").focus(); $("#clave").scrollIntoView({ block: "center" }); avisar("La contraseña va sin espacios, tildes ni eñes."); return false;
+  }
+  function mostrarListos(archivos, detalle) {
+    listos = archivos;
+    $("#listoTitulo").textContent = archivos.length === 1 ? archivos[0].name : archivos.length + " archivos";
+    $("#listoDetalle").textContent = detalle + ", " + Pdf.peso(archivos.reduce((s, a) => s + a.size, 0));
+    const puede = Pdf.puedeCompartir(archivos);
+    $("#compartir").hidden = !puede; $("#guardar").classList.toggle("principal", !puede);
+    abrirPanel("listo");
+  }
+  async function crearPdf() {
+    if (!claveBien()) return;
+    const clave = $("#clave").value.trim();
     try {
       if (document.activeElement === $("#nombre")) $("#nombre").blur();
       esperar("Armando el PDF…"); await respiro();
-      pdfListo = await Pdf.crear(actual.doc, actual.paginas, esperar, clave);
-      $("#listoTitulo").textContent = pdfListo.name;
-      $("#listoDetalle").textContent = cuantas(actual.paginas.length) + ", " + Pdf.peso(pdfListo.size) + (clave ? ", con contraseña" : "");
-      const puede = Pdf.puedeCompartir(pdfListo);
-      $("#compartir").hidden = !puede; $("#guardar").classList.toggle("principal", !puede);
-      esperar(""); abrirPanel("listo");
+      const f = await Pdf.crear(actual.doc, actual.paginas, esperar, clave), n = actual.paginas.length;
+      esperar(""); mostrarListos([f], cuantas(n) + (clave ? ", con contraseña" : ""));
     } catch (e) {
       esperar(""); avisar("No se pudo armar el PDF. Probá con el peso Liviano.");
     } finally { if (vista === "inicio") actual = null; }
   }
   $("#crear").addEventListener("click", crearPdf);
+  $("#otroFormato").addEventListener("click", () => abrirPanel("formatos"));
+  $$("[data-formato]").forEach((b) => b.addEventListener("click", async () => {
+    $("#formatos").close(); const { doc, paginas } = actual, cual = b.dataset.formato;
+    try {
+      if (cual === "jpg") { esperar("Preparando las imágenes…"); await respiro(); const f = await Pdf.imagenes(doc, paginas, esperar); esperar(""); return mostrarListos(f, cuantas(f.length)); }
+      const hojas = [];
+      for (let i = 0; i < paginas.length; i++) { hojas.push((await Texto.leer(paginas[i], esperar, paginas.length > 1 ? ", página " + (i + 1) + " de " + paginas.length : "")).parrafos); await Guardado.guardarPagina(paginas[i]).catch(() => {}); }
+      esperar("");
+      if (!hojas.flat().length) return avisar("No encontré texto en este documento. Con letra a mano casi nunca funciona.");
+      if (cual === "buscable") return crearPdf();
+      mostrarListos([cual === "word" ? await Texto.aWord(doc.nombre, hojas) : Texto.aTxt(doc.nombre, hojas)], cuantas(paginas.length));
+    } catch (e) { esperar(""); avisar(cual === "jpg" ? "No se pudieron preparar las imágenes." : "No pude leer el texto. La primera vez hace falta internet."); }
+  }));
   $("#compartir").addEventListener("click", async () => {
-    try { await navigator.share({ files: [pdfListo], title: pdfListo.name }); $("#listo").close(); }
+    try { await navigator.share({ files: listos, title: listos[0].name }); $("#listo").close(); }
     catch (e) { if (e.name !== "AbortError") $("#listoDetalle").textContent = "No se pudo compartir. Guardalo en el teléfono y mandalo desde ahí."; }
   });
   $("#guardar").addEventListener("click", async () => {
-    try { await Pdf.guardar(pdfListo); $("#listo").close(); avisar("Guardado en Descargas"); }
-    catch (e) { $("#listoDetalle").textContent = "El PDF no se guardó. Tocá Guardar para probar de nuevo."; }
+    try { await Pdf.guardar(listos); $("#listo").close(); avisar("Guardado en Descargas"); }
+    catch (e) { $("#listoDetalle").textContent = "No se guardó. Tocá Guardar para probar de nuevo."; }
+  });
+
+  /* ---------- Copia de seguridad ---------- */
+  $("#copiaCrear").addEventListener("click", async () => {
+    $("#ajustes").close(); if (!lista.length) return avisar("Todavía no hay documentos para copiar.");
+    try { esperar("Armando la copia…"); await respiro(); const f = await Copia.crear(esperar); esperar(""); mostrarListos([f], lista.length === 1 ? "1 documento" : lista.length + " documentos"); }
+    catch (e) { esperar(""); avisar("No se pudo armar la copia. Puede que falte espacio."); }
+  });
+  $("#copiaVolver").addEventListener("click", () => { $("#ajustes").close(); $("#entradaCopia").click(); });
+  $("#entradaCopia").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try { esperar("Leyendo la copia…"); await respiro(); const n = await Copia.recuperar(f, esperar); esperar(""); await dibujarInicio(); avisar(n === 1 ? "Se recuperó 1 documento" : "Se recuperaron " + n + " documentos"); }
+    catch (err) { esperar(""); avisar("Ese archivo no es una copia de Escáner PDF, o está dañado."); }
   });
 
   /* =========================================================
@@ -483,7 +629,7 @@ const App = (() => {
     }).catch(() => {});
   }
   function estrenar() {
-    if (hayNueva && vista === "inicio" && !actual && !document.querySelector("dialog[open]") && $("#espera").hidden) location.reload();
+    if (hayNueva && vista === "inicio" && !actual && !eligiendo && !document.querySelector("dialog[open]") && $("#espera").hidden) location.reload();
   }
   function contarVersion() {
     $("#version").textContent = "Versión " + VERSION;

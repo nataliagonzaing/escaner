@@ -1,6 +1,6 @@
 /* =========================================================
-   retoque.js — la pantalla del borrador y de la firma.
-   Un dedo borra o mueve la firma; dos dedos acercan la pagina.
+   retoque.js — la pantalla donde se borra, se dibuja, se escribe
+   y se firma. Un dedo trabaja; dos dedos acercan la pagina.
    ========================================================= */
 const Retoque = (() => {
   "use strict";
@@ -8,32 +8,43 @@ const Retoque = (() => {
   const color = (n) => getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim();
   const c = $("#lienzoRetoque"), x = c.getContext("2d");
   let modo = "borrar", base = null, hecha = null;       // base: pagina sin retoques; hecha: con lo borrado
-  let borrados = [], firmas = [], imagenes = [], activa = -1, radio = 0.014, alTerminar = null;
-  let caja = null, vista = { z: 1, x: 0, y: 0 }, dpr = 1, dedos = new Map(), trazo = null, arrastre = null, pinza = null, turno = 0;
+  let borrados = [], trazos = [], firmas = [], imagenes = [], activa = -1, radio = 0.014, alTerminar = null;
+  let caja = null, vista = { z: 1, x: 0, y: 0 }, dpr = 1, dedos = new Map(), trazo = null, que = "resaltador", tinta = { resaltador: "#ffe45c", lapiz: "#16181f", tapar: "#101014" }, arrastre = null, pinza = null, turno = 0;
 
+  const TINTAS = { resaltador: ["#ffe45c", "#a8f0a0", "#ffb3d1", "#9fdcff", "#ffc98a"], lapiz: ["#16181f", "#1c3fa8", "#c0261c", "#0b7a3e", "#ffffff"], tapar: ["#101014", "#ffffff"] };
+  const AYUDA = { borrar: "Pasá el dedo por lo que quieras tapar. Con dos dedos, acercás.", dibujar: "Dibujá con un dedo. Con dos dedos, acercás.",
+    firmar: "Arrastrá la firma. Desde el círculo la agrandás.", escribir: "Arrastrá el texto. Desde el círculo lo agrandás." };
+  const conTrazo = () => modo === "borrar" || modo === "dibujar";
+  const lista = () => modo === "borrar" ? borrados : trazos;
   async function abrir(pagina, cual, listo) {
     modo = cual; alTerminar = listo; hecha = null; base = null; caja = null;
     borrados = (pagina.borrados || []).map((t) => ({ r: t.r, pts: t.pts.slice() }));
-    firmas = (pagina.firmas || []).map((f) => ({ ...f })); activa = firmas.length - 1;
+    trazos = (pagina.trazos || []).map((t) => ({ ...t, pts: t.pts.slice() }));
+    firmas = (pagina.firmas || []).map((f) => ({ ...f })); activa = ultimaMia();
     vista = { z: 1, x: 0, y: 0 }; dedos.clear(); trazo = arrastre = pinza = null;
-    $("#opcionesBorrador").hidden = modo !== "borrar"; $("#opcionesFirma").hidden = modo !== "firmar";
-    $("#retoqueAyuda").textContent = modo === "borrar" ? "Pasá el dedo por lo que quieras tapar. Con dos dedos, acercás." : "Arrastrá la firma. Desde el círculo la agrandás.";
+    $("#opcionesTrazo").hidden = !conTrazo(); $("#opcionesDibujo").hidden = modo !== "dibujar";
+    $("#opcionesFirma").hidden = modo !== "firmar"; $("#opcionesTexto").hidden = modo !== "escribir";
+    $("#retoqueAyuda").textContent = AYUDA[modo]; dibujarTintas();
     marcarGrosor();
     base = await Imagen.limpia(pagina, 1700);
     await rehacer();
     imagenes = await Promise.all(firmas.map((f) => Imagen.abrir(f.img)));
     medir();
-    if (modo === "firmar" && !firmas.length) {
+    if (modo === "escribir" && activa < 0) Papelito.abrir(null, ponerTexto);
+    if (modo === "firmar" && activa < 0) {
       const guardada = await Guardado.firma().catch(() => null);
       if (guardada) await poner(guardada); else Firma.abrir(poner);
     }
   }
+  // En Firmar se elige solo entre firmas, y en Escribir, solo entre textos.
+  const mia = (f) => modo === "escribir" ? !!f.t : modo === "firmar" ? !f.t : false;
+  const ultimaMia = () => { for (let i = firmas.length - 1; i >= 0; i--) if (mia(firmas[i])) return i; return -1; };
   // Vuelve a aplicar todos los trazos sobre la pagina limpia.
   async function rehacer() {
     const este = ++turno, copia = Imagen.lienzo(base.width, base.height);
     copia.getContext("2d", { willReadFrequently: true }).drawImage(base, 0, 0);
-    const r = await Imagen.retocar(copia, borrados);
-    if (este === turno) { hecha = r; $("#borradorDeshacer").disabled = !borrados.length; }
+    const r = await Imagen.retocar(copia, { borrados, trazos });
+    if (este === turno) { hecha = r; $("#borradorDeshacer").disabled = !lista().length; }
   }
   // La firma entra abajo a la derecha; si ya habia una elegida, ocupa su lugar.
   async function poner(img) {
@@ -42,6 +53,17 @@ const Retoque = (() => {
     if (activa >= 0) { firmas[activa].img = img; imagenes[activa] = b; }
     else {
       firmas.push({ img, x: 0.7, y: 0.82, ancho: Math.min(0.24, 0.42 * base.width / L), giro: 0 });
+      imagenes.push(b); activa = firmas.length - 1;
+    }
+    pintar();
+  }
+
+  async function ponerTexto(t, col) {
+    if (!base) return;
+    const img = await Imagen.sello(t, col), b = await Imagen.abrir(img), L = Math.max(base.width, base.height), n = t.split("\n").length;
+    if (activa >= 0) { const f = firmas[activa], antes = imagenes[activa]; f.ancho *= b.width / antes.width; Object.assign(f, { img, t, color: col }); imagenes[activa] = b; }
+    else {
+      firmas.push({ img, t, color: col, x: 0.5, y: 0.45, ancho: Math.min(0.62 * base.width / L, 0.03 * n * b.width / b.height), giro: 0 });
       imagenes.push(b); activa = firmas.length - 1;
     }
     pintar();
@@ -73,20 +95,20 @@ const Retoque = (() => {
     const [ox, oy] = aPantalla(0, 0);
     x.drawImage(hecha, ox, oy, caja.w * vista.z, caja.h * vista.z);
     if (trazo) {
-      x.save(); x.translate(ox, oy); x.lineCap = x.lineJoin = "round"; x.globalAlpha = 0.6; x.strokeStyle = color("acento");
+      x.save(); x.translate(ox, oy); x.lineCap = x.lineJoin = "round"; x.globalAlpha = modo === "borrar" ? 0.6 : trazo.que === "resaltador" ? 0.65 : 1; x.strokeStyle = trazo.color || color("acento"); if (trazo.que === "resaltador") x.lineCap = "butt";
       x.lineWidth = trazo.r * 2 * largo(); Imagen.trazar(x, trazo.pts, caja.w * vista.z, caja.h * vista.z); x.restore();
     }
     firmas.forEach((f, i) => {
       const m = medidasFirma(i);
       x.save(); x.translate(m.cx, m.cy); x.rotate(m.a); x.drawImage(imagenes[i], -m.w / 2, -m.h / 2, m.w, m.h);
-      if (modo === "firmar" && i === activa) { x.setLineDash([7, 6]); x.lineWidth = 2; x.strokeStyle = color("principal"); x.strokeRect(-m.w / 2 - 12, -m.h / 2 - 12, m.w + 24, m.h + 24); }
+      if (!conTrazo() && i === activa) { x.setLineDash([7, 6]); x.lineWidth = 2; x.strokeStyle = color("principal"); x.strokeRect(-m.w / 2 - 12, -m.h / 2 - 12, m.w + 24, m.h + 24); }
       x.restore();
-      if (modo === "firmar" && i === activa) {
+      if (!conTrazo() && i === activa) {
         const [a, b] = manija(m); x.beginPath(); x.arc(a, b, 13, 0, 7); x.fillStyle = color("principal"); x.fill(); x.lineWidth = 4; x.strokeStyle = color("acento"); x.stroke();
       }
     });
-    $("#firmaQuitar").disabled = activa < 0;
-    $("#firmaOtra").textContent = firmas.length ? "Hacer otra firma" : "Poner firma";
+    $("#firmaQuitar").disabled = $("#textoQuitar").disabled = $("#textoCambiar").disabled = activa < 0;
+    $("#firmaOtra").textContent = activa >= 0 ? "Hacer otra firma" : "Poner firma";
   }
 
   /* ---------- Dedos ---------- */
@@ -99,11 +121,13 @@ const Retoque = (() => {
     if (dedos.size === 2) { trazo = arrastre = null; pinza = { ...entreDos(), v: { ...vista } }; pintar(); return; }
     if (dedos.size > 2) return;
     if (modo === "borrar") { trazo = { r: radio / vista.z, pts: [aPagina(...p)] }; pintar(); return; }
+    if (modo === "dibujar") { trazo = { que, color: tinta[que], r: radio / vista.z * (que === "lapiz" ? 0.22 : 0.8), pts: [aPagina(...p)] }; pintar(); return; }
     if (activa >= 0) {
       const m = medidasFirma(activa), [a, b] = manija(m);
       if (Math.hypot(a - p[0], b - p[1]) < 34) { arrastre = { que: "tamano", d: Math.hypot(p[0] - m.cx, p[1] - m.cy), ancho: firmas[activa].ancho }; return; }
     }
     for (let i = firmas.length - 1; i >= 0; i--) {
+      if (!mia(firmas[i])) continue;
       const m = medidasFirma(i), dx = p[0] - m.cx, dy = p[1] - m.cy, u = dx * Math.cos(m.a) + dy * Math.sin(m.a), v = -dx * Math.sin(m.a) + dy * Math.cos(m.a);
       if (Math.abs(u) < m.w / 2 + 18 && Math.abs(v) < m.h / 2 + 18) { activa = i; arrastre = { que: "lugar", p, x: firmas[i].x, y: firmas[i].y }; break; }
     }
@@ -131,7 +155,7 @@ const Retoque = (() => {
     if (dedos.size < 2) pinza = null;
     arrastre = null;
     if (trazo) {
-      if (e.type === "pointerup") borrados.push(trazo);
+      if (e.type === "pointerup") lista().push(trazo);
       const este = trazo; await rehacer(); if (trazo === este) trazo = null; pintar();
     }
   };
@@ -141,13 +165,25 @@ const Retoque = (() => {
   /* ---------- Botones ---------- */
   const marcarGrosor = () => document.querySelectorAll(".grosores button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.r === radio));
   document.querySelectorAll(".grosores button").forEach((b) => b.addEventListener("click", () => { radio = +b.dataset.r; marcarGrosor(); }));
-  $("#borradorDeshacer").addEventListener("click", async () => { borrados.pop(); await rehacer(); pintar(); });
+  $("#borradorDeshacer").addEventListener("click", async () => { lista().pop(); await rehacer(); pintar(); });
   $("#firmaOtra").addEventListener("click", async () => {
-    const guardada = firmas.length ? null : await Guardado.firma().catch(() => null);
+    const guardada = activa >= 0 ? null : await Guardado.firma().catch(() => null);
     if (guardada) poner(guardada); else Firma.abrir(poner);
   });
-  $("#firmaQuitar").addEventListener("click", () => { firmas.splice(activa, 1); imagenes.splice(activa, 1); activa = firmas.length - 1; pintar(); });
-  $("#retoqueListo").addEventListener("click", () => { if (hecha) alTerminar(borrados, firmas); });
+  const quitar = () => { firmas.splice(activa, 1); imagenes.splice(activa, 1); activa = ultimaMia(); pintar(); };
+  $("#firmaQuitar").addEventListener("click", quitar); $("#textoQuitar").addEventListener("click", quitar);
+  $("#textoOtro").addEventListener("click", () => { activa = -1; Papelito.abrir(null, ponerTexto); });
+  $("#textoCambiar").addEventListener("click", () => Papelito.abrir(firmas[activa], ponerTexto));
+  function dibujarTintas() {
+    document.querySelectorAll("#lapices button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.que === que));
+    const caja = $("#colores"); caja.textContent = "";
+    TINTAS[que].forEach((t, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.style.setProperty("--c", t); b.setAttribute("aria-label", "Color " + (i + 1)); b.setAttribute("aria-pressed", tinta[que] === t);
+      b.addEventListener("click", () => { tinta[que] = t; dibujarTintas(); }); caja.append(b);
+    });
+  }
+  document.querySelectorAll("#lapices button").forEach((b) => b.addEventListener("click", () => { que = b.dataset.que; dibujarTintas(); }));
+  $("#retoqueListo").addEventListener("click", () => { if (hecha) alTerminar({ borrados, trazos, firmas }); });
 
   return { abrir, cerrar() { base = hecha = caja = null; imagenes = []; } };
 })();
@@ -196,4 +232,16 @@ const Firma = (() => {
     d.close(); await Guardado.guardarFirma(img).catch(() => {}); alUsar(img);
   });
   return { abrir };
+})();
+
+/* El papelito para escribir un texto y elegirle el color. */
+const Papelito = (() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s), d = $("#papelito"), t = $("#papelitoTexto"), botones = [...document.querySelectorAll("#papelitoColores [data-valor]")];
+  let color = "#16181f", alPoner = null;
+  const marcar = () => botones.forEach((b) => b.setAttribute("aria-pressed", b.dataset.valor === color));
+  botones.forEach((b) => b.addEventListener("click", () => { color = b.dataset.valor; marcar(); }));
+  $("#papelitoFecha").addEventListener("click", () => { t.value += (t.value && !/\s$/.test(t.value) ? " " : "") + new Date().toLocaleDateString("es-AR"); });
+  $("#papelitoListo").addEventListener("click", () => { const v = t.value.replace(/\s+$/, ""); d.close(); if (v.trim()) alPoner(v, color); });
+  return { abrir(antes, poner) { alPoner = poner; t.value = antes ? antes.t : ""; if (antes) color = antes.color; marcar(); d.showModal(); t.focus(); } };
 })();
