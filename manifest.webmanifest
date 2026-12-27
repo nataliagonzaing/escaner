@@ -1,13 +1,13 @@
 {
   "name": "Escáner PDF",
   "short_name": "Escáner",
-  "description": "Convierte fotos de documentos y archivos Word en PDF, sin publicidad y sin conexión.",
+  "description": "Escaneá hojas con la cámara y convertilas en PDF. Sin publicidad y sin conexión.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6f3ec",
-  "theme_color": "#1b3a5c",
+  "background_color": "#1b34b8",
+  "theme_color": "#1b34b8",
   "lang": "es",
   "icons": [
     {
@@ -28,5 +28,39 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "./",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "shortcuts": [
+    {
+      "name": "Escanear",
+      "url": "./?escanear=1",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "share_target": {
+    "action": "./compartir",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "archivos",
+          "accept": [
+            "image/*",
+            ".docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ]
+        }
+      ]
+    }
+  }
 }

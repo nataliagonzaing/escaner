@@ -7,20 +7,22 @@
 Funciona desde el navegador del celular o de la computadora. En el celular se puede **agregar a la pantalla de inicio** y queda como una app más.
 
 <p align="center">
-  <img src="capturas/1-inicio.jpg" width="23%" alt="Pantalla de inicio">
+  <img src="capturas/1-inicio.jpg" width="23%" alt="Pantalla de inicio con los documentos guardados">
+  <img src="capturas/2-camara.jpg" width="23%" alt="Cámara con la hoja detectada en vivo">
   <img src="capturas/3-recorte.jpg" width="23%" alt="Recorte de la hoja">
-  <img src="capturas/4-resultado.jpg" width="23%" alt="Página enderezada y realzada">
-  <img src="capturas/5-ajustes.jpg" width="23%" alt="Ajustes del PDF">
+  <img src="capturas/4-pagina.jpg" width="23%" alt="Página enderezada y sin sombras">
 </p>
 
 ## Qué hace
 
-- **Tomar foto o elegir fotos** del teléfono, una o varias a la vez.
-- **Recortar y enderezar la hoja:** se arrastran las cuatro esquinas hasta los bordes del papel y la app corrige la perspectiva, aunque la foto esté sacada de costado.
-- **Realzar:** aclara el papel y oscurece la letra para que se lea como un escaneo. También hay modo blanco y negro o color original.
-- **Ordenar, rotar y borrar páginas** antes de armar el PDF.
-- **Agregar documentos de Word** (.docx) al mismo PDF.
-- **Elegir hoja** A4 o Carta, con o sin margen, y el nombre del archivo.
+- **Encuentra la hoja sola.** La cámara marca los bordes en vivo y, al sacar la foto, la recorta y la endereza. También puede sacar la foto sola cuando la hoja queda quieta.
+- **Borra las sombras** y deja el papel blanco, sin perder el color de la letra. Además tiene blanco y negro, grises y original.
+- **Corrección a mano** con una lupa, para cuando hace falta ajustar una esquina.
+- **Guarda los documentos** en el teléfono, para volver a abrirlos, cambiarlos o compartirlos.
+- **Comparte el PDF** directo a WhatsApp, al mail o a cualquier app.
+- **Recibe fotos y archivos de Word** desde el botón Compartir de otras apps, si está instalada.
+- **Junta fotos y Word** (.docx) en un mismo PDF, y permite ordenar las páginas.
+- **Elige la hoja y el peso** del archivo: A4, Carta o sin bordes; liviano, normal o mejor calidad.
 
 ## Privacidad
 
@@ -28,17 +30,29 @@ Funciona desde el navegador del celular o de la computadora. En el celular se pu
 
 ## Cómo se usa
 
-1. Abrí la app y tocá **Tomar foto** o **Elegir fotos**.
-2. En cada página, tocá ✂ para marcar los bordes de la hoja y después **Listo**.
-3. Ordená las páginas con ← y →.
-4. Elegí el aspecto y el tamaño de hoja.
-5. Tocá **Crear PDF**.
+1. Tocá **Escanear** y apuntá a la hoja hasta que aparezca el marco amarillo.
+2. Sacá una foto por hoja y tocá **Listo**.
+3. Si querés cambiar algo, tocá la página.
+4. Tocá **Crear PDF** y elegí **Compartir** o **Guardar en el teléfono**.
 
 ## Cómo está hecha
 
-Es una sola página web (HTML, CSS y JavaScript) con todas sus bibliotecas incluidas, así que funciona sin internet una vez abierta, gracias a un *service worker*. Usa [jsPDF](https://github.com/parallax/jsPDF) para armar el PDF, y [docx-preview](https://github.com/VolodymyrBaydalka/docxjs) con [JSZip](https://github.com/Stuk/jszip) para leer los documentos de Word.
+HTML, CSS y JavaScript, sin servidor. Funciona sin internet gracias a un *service worker*.
 
-La desarrollé **con ayuda de IA (Claude)**: definí qué tenía que hacer, la fui probando con documentos reales y ajustando cada versión hasta que funcionó como quería.
+| Archivo | De qué se ocupa |
+|---|---|
+| `js/motor.js` | Los píxeles: detección de contornos (transformada de Hough), corrección de perspectiva (homografía) y borrado de sombras |
+| `js/camara.js` | La cámara y el marco en vivo |
+| `js/recorte.js` | Mover las esquinas con la lupa |
+| `js/imagen.js` | Pasar de una foto a una página |
+| `js/word.js` | Convertir archivos de Word |
+| `js/pdf.js` | Armar, compartir y guardar el PDF |
+| `js/guardado.js` | Guardar los documentos (IndexedDB) |
+| `js/app.js` | Las pantallas y los botones |
+
+**Al cambiar algún archivo hay que subir el número de `CACHE` en `sw.js`**, para que los teléfonos tomen la versión nueva.
+
+Usa [jsPDF](https://github.com/parallax/jsPDF), [docx-preview](https://github.com/VolodymyrBaydalka/docxjs), [JSZip](https://github.com/Stuk/jszip), [html2canvas](https://github.com/niklasvh/html2canvas) y la tipografía [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), pensada para que se lea con facilidad.
 
 ---
 
