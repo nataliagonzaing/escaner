@@ -57,14 +57,16 @@ const Imagen = (() => {
   }
 
   // De un archivo de foto a una pagina lista para guardar.
-  async function nuevaPagina(blob, filtro = "limpio") {
+  // Sin efecto elegido, lo decide la foto: Limpio si es un papel, Original si no.
+  async function nuevaPagina(blob, filtro) {
     const f = await abrir(blob);
     const original = dibujar(f, LADO_ORIGINAL);
     if (f.close) f.close();
     const pagina = {
       id: nuevoId(), tipo: "foto", original: await aBlob(original, 0.9),
-      puntos: buscarHoja(original), filtro, rot: 0, mini: null
+      puntos: buscarHoja(original), filtro: filtro || "original", rot: 0, mini: null
     };
+    if (!filtro) { const c = await desplegar(pagina, 200, "original", 0, null, original); if (Motor.esPapel(pixeles(c).data)) pagina.filtro = "limpio"; }
     pagina.mini = await miniatura(pagina, original);
     return pagina;
   }
@@ -87,24 +89,27 @@ const Imagen = (() => {
     x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = "high";
     const w = DNI.ancho * mm, h = DNI.alto * mm, izq = (c.width - w) / 2;
     for (let i = 0; i < pagina.caras.length; i++) {
-      let t = await desplegar(pagina.caras[i], w * 1.15, pagina.filtro, DNI.ancho / DNI.alto);
+      let t = await desplegar(pagina.caras[i], w * 1.15, pagina.filtro, DNI.ancho / DNI.alto, pagina.ajustes);
       if (t.height > t.width) t = dibujar(t, Math.max(t.width, t.height), 90);
       const y = DNI.y[i] * mm, e = Math.min(w / t.width, h / t.height), tw = t.width * e, th = t.height * e;
       x.save(); x.beginPath(); x.roundRect(izq, y, w, h, DNI.radio * mm); x.clip();
       x.drawImage(t, izq + (w - tw) / 2, y + (h - th) / 2, tw, th); x.restore();
+      // Un borde finito, para que se note donde termina la tarjeta al imprimir.
+      x.strokeStyle = "#b9bcc6"; x.lineWidth = Math.max(1, 0.25 * mm); x.beginPath(); x.roundRect(izq, y, w, h, DNI.radio * mm); x.stroke();
     }
     return c;
   }
 
   // Recorta, endereza y filtra una foto. Sirve para una hoja o para una cara del DNI.
-  async function desplegar(foto, lado, filtro, propFija, abierta) {
+  async function desplegar(foto, lado, filtro, propFija, ajustes, abierta) {
     const f = abierta || await abrir(foto.original);
     // Si la hoja ocupa poco lugar en la foto, hace falta mas detalle de origen.
     const c = dibujar(f, foto.puntos ? Math.min(LADO_ORIGINAL, lado * (propFija ? 3 : 1.6)) : lado, foto.rot);
     if (!abierta && f.close) f.close();
     let w = c.width, h = c.height; const p = pixeles(c); let datos = p.data;
     if (foto.puntos) { const r = Motor.enderezar(datos, w, h, foto.puntos, lado, propFija); datos = r.datos; w = r.ancho; h = r.alto; }
-    Motor.filtrar(datos, w, h, filtro);
+    (propFija ? Motor.filtrarTarjeta : Motor.filtrar)(datos, w, h, filtro);
+    if (ajustes) Motor.afinarLuz(datos, w, h, ajustes);
     const s = lienzo(w, h);
     s.getContext("2d", { willReadFrequently: true }).putImageData(new ImageData(datos, w, h), 0, 0);
     return s;
@@ -113,24 +118,23 @@ const Imagen = (() => {
   // La pagina como quedo al elegir recorte y aspecto, todavia sin borrador ni firma.
   async function limpia(pagina, lado, abierta) {
     if (pagina.tipo === "dni") return componerDni(pagina, lado);
-    if (pagina.tipo === "foto") return desplegar(pagina, lado, pagina.filtro, 0, abierta);
-    const f = abierta || await abrir(pagina.original), c = dibujar(f, lado, pagina.rot);
-    if (!abierta && f.close) f.close();
-    return c;
+    return desplegar(pagina, lado, pagina.filtro, 0, pagina.ajustes, abierta);
   }
   /* Aplica todo lo que se eligio.
      lado = cuantos pixeles tiene el lado mas largo del resultado. */
-  const procesar = async (pagina, lado, abierta) => retocar(await limpia(pagina, lado, abierta), pagina.borrados, pagina.firmas);
+  const procesar = async (pagina, lado, abierta) => retocar(await limpia(pagina, lado, abierta), pagina);
   const miniatura = async (pagina, abierta) => aBlob(await procesar(pagina, 480, abierta), 0.8);
 
   /* =========================================================
      Borrador y firma. Se guardan como datos y se dibujan al final,
      asi siempre se pueden deshacer.
-     borrados: [{ r, pts:[[x,y]...] }]    firmas: [{ img, x, y, ancho, giro }]
+     borrados: [{ r, pts:[[x,y]...] }]    trazos: [{ que:'lapiz'|'resaltador'|'tapar', color, r, pts }]
+     firmas:   [{ img, x, y, ancho, giro, t, color }]   (los textos son sellos con t y color)
      x e y van de 0 a 1; r y ancho son partes del lado mas largo.
      ========================================================= */
-  async function retocar(c, borrados = [], firmas = []) {
+  async function retocar(c, { borrados = [], trazos = [], firmas = [] }) {
     if (borrados.length) borrar(c, borrados);
+    if (trazos.length) rayar(c, trazos);
     if (firmas.length) {
       const x = c.getContext("2d"), L = Math.max(c.width, c.height); x.imageSmoothingQuality = "high";
       for (const f of firmas) {
@@ -141,6 +145,14 @@ const Imagen = (() => {
       }
     }
     return c;
+  }
+  function rayar(c, trazos) {
+    const x = c.getContext("2d"), w = c.width, h = c.height, L = Math.max(w, h);
+    for (const t of trazos) {
+      x.save(); x.lineJoin = "round"; x.lineCap = t.que === "resaltador" ? "butt" : "round"; x.lineWidth = Math.max(1, t.r * 2 * L); x.strokeStyle = t.color;
+      if (t.que === "resaltador") x.globalCompositeOperation = "multiply";   // como un fibron: la letra se sigue viendo
+      trazar(x, t.pts, w, h); x.restore();
+    }
   }
   // Tapa los trazos con el color que tiene el papel alrededor.
   function borrar(c, borrados) {
@@ -167,6 +179,32 @@ const Imagen = (() => {
     x.stroke();
   }
 
+  // Un texto escrito se convierte en una imagen transparente, igual que la firma.
+  async function sello(t, color) {
+    const T = 96, lineas = t.split("\n"), m = lienzo(1, 1).getContext("2d"), fuente = "600 " + T + "px Atkinson, sans-serif";
+    m.font = fuente; const w = Math.max(...lineas.map((l) => m.measureText(l).width), 20);
+    const c = lienzo(w + 16, lineas.length * T * 1.25 + 12), x = c.getContext("2d");
+    x.font = fuente; x.fillStyle = color; x.textBaseline = "top"; lineas.forEach((l, i) => x.fillText(l, 8, 10 + i * T * 1.25));
+    return new Promise((ok) => c.toBlob(ok, "image/png"));
+  }
+  // Lo que se agrega recien al exportar: marca de agua y numero de pagina.
+  function terminar(c, { agua, numero }) {
+    const x = c.getContext("2d"), w = c.width, h = c.height, L = Math.max(w, h);
+    if (agua) {
+      x.save(); x.font = "700 " + L * 0.026 + "px Atkinson, sans-serif"; x.fillStyle = "rgba(60,60,70,.24)"; x.textAlign = "center"; x.textBaseline = "middle";
+      const paso = Math.max(L * 0.2, x.measureText(agua).width + L * 0.07);
+      x.translate(w / 2, h / 2); x.rotate(-0.5);
+      for (let f = -9; f <= 9; f++) for (let k = -7; k <= 7; k++) x.fillText(agua, (k + (f % 2) / 2) * paso, f * L * 0.095);
+      x.restore();
+    }
+    if (numero) {
+      x.save(); x.font = "600 " + L * 0.0125 + "px Atkinson, sans-serif"; const an = x.measureText(numero).width + L * 0.014;
+      x.fillStyle = "rgba(255,255,255,.85)"; x.fillRect(w / 2 - an / 2, h - L * 0.032, an, L * 0.02);
+      x.fillStyle = "#222"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(numero, w / 2, h - L * 0.0215); x.restore();
+    }
+    return c;
+  }
+
   // Al girar un cuarto de vuelta, gira todo lo que esta marcado sobre la pagina.
   function girar(p) {
     p.rot = (p.rot + 90) % 360;
@@ -174,7 +212,7 @@ const Imagen = (() => {
       const g = p.puntos.map((q) => ({ x: 1 - q.y, y: q.x }));
       p.puntos = [g[3], g[0], g[1], g[2]];
     }
-    (p.borrados || []).forEach((t) => { t.pts = t.pts.map(([x, y]) => [1 - y, x]); });
+    [...(p.borrados || []), ...(p.trazos || [])].forEach((t) => { t.pts = t.pts.map(([x, y]) => [1 - y, x]); });
     (p.firmas || []).forEach((f) => { [f.x, f.y] = [1 - f.y, f.x]; f.giro = (f.giro + 90) % 360; });
   }
   /* Al cambiar el recorte, lo borrado y la firma tienen que quedar sobre el mismo
@@ -182,15 +220,16 @@ const Imagen = (() => {
   function recortar(p, puntos) {
     const uno = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], antes = p.puntos || uno, ahora = puntos || uno;
     p.puntos = puntos;
-    if (!(p.borrados || []).length && !(p.firmas || []).length) return;
+    const lineas = [...(p.borrados || []), ...(p.trazos || [])];
+    if (!lineas.length && !(p.firmas || []).length) return;
     const ida = Motor.homografia(uno, antes), vuelta = Motor.homografia(ahora, uno);
     const pasar = (m, x, y) => { const d = m[6] * x + m[7] * y + 1; return [(m[0] * x + m[1] * y + m[2]) / d, (m[3] * x + m[4] * y + m[5]) / d]; };
     const lleva = (x, y) => pasar(vuelta, ...pasar(ida, x, y));
     const area = (q) => Math.abs(q.reduce((s, a, i) => { const b = q[(i + 1) % 4]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
     const k = Math.sqrt(area(antes) / area(ahora));
-    (p.borrados || []).forEach((t) => { t.pts = t.pts.map(([x, y]) => lleva(x, y)); t.r *= k; });
+    lineas.forEach((t) => { t.pts = t.pts.map(([x, y]) => lleva(x, y)); t.r *= k; });
     (p.firmas || []).forEach((f) => { [f.x, f.y] = lleva(f.x, f.y); f.ancho *= k; });
   }
 
-  return { abrir, dibujar, pixeles, lienzo, aBlob, buscarHoja, nuevaPagina, nuevaCara, paginaDni, nuevoId, limpia, retocar, trazar, procesar, miniatura, girar, recortar };
+  return { abrir, dibujar, pixeles, lienzo, aBlob, buscarHoja, nuevaPagina, nuevaCara, paginaDni, nuevoId, limpia, retocar, trazar, sello, terminar, procesar, miniatura, girar, recortar };
 })();

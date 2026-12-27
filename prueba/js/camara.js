@@ -12,14 +12,28 @@ const Camara = (() => {
   let auto = false, consigna = "Apuntá a la hoja", hallada = "Hoja encontrada";
   try { auto = localStorage.getItem("escaner.fotoAutomatica") === "1"; } catch (e) {}
 
+  let lentes = [], cualLente = "";
+  // Algunos telefonos tienen varias camaras atras y el navegador puede elegir una que no enfoca de cerca.
+  async function verLentes() {
+    try { lentes = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput"); } catch (e) { lentes = []; }
+    $("#lente").hidden = lentes.length < 2;
+  }
+  $("#lente").addEventListener("click", async () => {
+    const via = flujo && flujo.getVideoTracks()[0], ahora = via ? via.getSettings().deviceId : "", k = lentes.findIndex((l) => l.deviceId === ahora);
+    cualLente = lentes[(k + 1) % lentes.length].deviceId; const saca = alSacar; cerrar();
+    try { await abrir(saca); localStorage.setItem("escaner.lente", cualLente); } catch (e) { cualLente = ""; await abrir(saca).catch(() => {}); }
+  });
+  try { cualLente = localStorage.getItem("escaner.lente") || ""; } catch (e) {}
+
   async function abrir(cuandoSaca) {
     alSacar = cuandoSaca;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("sin camara");
     flujo = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } }
+      audio: false, video: { ...(cualLente ? { deviceId: { ideal: cualLente } } : { facingMode: { ideal: "environment" } }), width: { ideal: 1920 }, height: { ideal: 1440 } }
     });
     video.srcObject = flujo;
     await video.play().catch(() => {});
+    verLentes();
     const via = flujo.getVideoTracks()[0];
     const puede = via.getCapabilities ? via.getCapabilities() : {};
     $("#linterna").hidden = !puede.torch;

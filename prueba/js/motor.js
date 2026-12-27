@@ -462,15 +462,42 @@ const Motor = (() => {
     return { canales, W, H, paso };
   }
 
+  // Los efectos, en el orden en que se muestran.
+  const EFECTOS = [["original", "Original"], ["limpio", "Limpio"], ["vivido", "Vívido"], ["claro", "Aclarar"], ["sombras", "Sin sombras"],
+    ["foto", "Foto"], ["gris", "Grises"], ["bn", "Blanco y negro"], ["tinta", "Ahorra tinta"], ["negativo", "Negativo"]];
+  const acotar = (v) => Math.min(1, Math.max(0, v));
+  /* Cada efecto es una curva: recibe cuanto brilla el pixel comparado con el papel
+     (0 = negro, 1 = papel) y devuelve cuanto tiene que brillar en el resultado. */
+  const CURVAS = {
+    limpio: (r) => Math.pow(acotar((r - 0.12) / 0.81), 1.6), vivido: (r) => Math.pow(acotar((r - 0.16) / 0.75), 1.9),
+    claro: (r) => acotar(r), sombras: (r) => acotar((r - 0.03) / 0.95),
+    gris: (r) => Math.pow(acotar((r - 0.12) / 0.81), 1.6), bn: (r) => acotar((r - 0.68) / 0.18),
+    tinta: (r) => 0.28 + 0.72 * acotar((r - 0.5) / 0.36), negativo: (r) => 1 - Math.pow(acotar((r - 0.12) / 0.81), 1.6)
+  };
+  const COLOR = { limpio: 1.25, vivido: 2.1, claro: 1.08, sombras: 1.05 };    // los que no estan salen en grises
+
   function filtrar(d, w, h, modo) {
-    if (modo === "original") return d;
-    const { canales: [R, G, B], W, H, paso } = fondoDelPapel(d, w, h);
-    const curva = new Uint8ClampedArray(1024);
-    for (let v = 0; v < 1024; v++) {
-      const r = v / 1000;
-      const z = modo === "bn" ? (r - 0.68) / 0.18 : Math.pow(Math.max(0, (r - 0.12) / 0.81), 1.6);
-      curva[v] = Math.round(255 * Math.min(1, Math.max(0, z)));
+    if (modo === "original" || !(modo in CURVAS || modo === "foto")) return d;
+    if (modo === "foto") return nivelar(d);
+    const { canales, W, H, paso } = fondoDelPapel(d, w, h), [R, G, B] = canales, n = W * H;
+
+    /* Cuidado con las zonas oscuras: dividir por un fondo casi negro inventa brillo
+       y colores que no estaban. Ahi se divide menos, y por igual en los tres canales. */
+    const L = new Float32Array(n);
+    for (let j = 0; j < n; j++) L[j] = 0.299 * R[j] + 0.587 * G[j] + 0.114 * B[j];
+    const blanco = Float32Array.from(L).sort()[Math.floor(n * 0.88)] || 1, piso = Math.max(62, blanco * 0.34);
+    for (let j = 0; j < n; j++) {
+      const l = Math.max(L[j], piso), t = acotar((L[j] - 70) / 60);
+      for (const k of canales) {
+        let v = l + (k[j] - l) * t;
+        if (modo === "claro") v = 255 / Math.pow(244 / Math.max(40, v), 0.6);
+        else if (modo === "sombras") v = 255 * l / Math.max(blanco, 120);     // conserva el color del papel
+        k[j] = v;
+      }
     }
+
+    const curva = new Uint8ClampedArray(1024), f = CURVAS[modo], s = COLOR[modo];
+    for (let v = 0; v < 1024; v++) curva[v] = Math.round(255 * f(v / 1000));
     const X0 = new Int32Array(w), FX = new Float32Array(w);
     for (let x = 0; x < w; x++) {
       const p = Math.min(W - 1.001, Math.max(0, (x + 0.5) / paso - 0.5)); X0[x] = p; FX[x] = p - (p | 0);
@@ -484,20 +511,68 @@ const Motor = (() => {
         const r = d[i] * 1000 / (R[j] * a + R[j1] * b + R[j2] * c + R[j3] * e + 1);
         const g = d[i + 1] * 1000 / (G[j] * a + G[j1] * b + G[j2] * c + G[j3] * e + 1);
         const z = d[i + 2] * 1000 / (B[j] * a + B[j1] * b + B[j2] * c + B[j3] * e + 1);
-        if (modo === "limpio") {
-          // Un poco mas de color, para que el azul de la birome no quede gris.
-          const l = 0.299 * r + 0.587 * g + 0.114 * z, s = 1.25;
-          d[i] = curva[tope(l + (r - l) * s)]; d[i + 1] = curva[tope(l + (g - l) * s)]; d[i + 2] = curva[tope(l + (z - l) * s)];
-        } else {
-          d[i] = d[i + 1] = d[i + 2] = curva[tope(0.299 * r + 0.587 * g + 0.114 * z)];
-        }
+        const l = 0.299 * r + 0.587 * g + 0.114 * z;
+        if (s) { d[i] = curva[tope(l + (r - l) * s)]; d[i + 1] = curva[tope(l + (g - l) * s)]; d[i + 2] = curva[tope(l + (z - l) * s)]; }
+        else d[i] = d[i + 1] = d[i + 2] = curva[tope(l)];
       }
     }
     return d;
   }
+  // "Foto": estira el contraste entre lo mas oscuro y lo mas claro, sin tocar el fondo.
+  function nivelar(d) {
+    const hist = new Uint32Array(256), n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) hist[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++;
+    let a = 0, b = 255, s = 0;
+    for (; a < 254 && (s += hist[a]) < n * 0.01; a++); s = 0;
+    for (; b > a + 1 && (s += hist[b]) < n * 0.01; b--);
+    const k = Math.min(2.4, 245 / Math.max(1, b - a));
+    for (let i = 0; i < d.length; i += 4) {
+      const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      for (let c = 0; c < 3; c++) d[i + c] = (l + (d[i + c] - l) * 1.18 - a) * k + 4;
+    }
+    return d;
+  }
+  // Ajustes a mano: brillo, contraste y color van de -100 a 100; nitidez, de 0 a 100.
+  function afinarLuz(d, w, h, { brillo = 0, contraste = 0, color = 0, nitidez = 0 }) {
+    const c = contraste >= 0 ? 1 + contraste / 55 : 1 + contraste / 140, s = color >= 0 ? 1 + color / 45 : 1 + color / 100;
+    let detalle = null;
+    if (nitidez > 0) {
+      const l = new Float32Array(w * h);
+      for (let i = 0, k = 0; k < l.length; i += 4, k++) l[k] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const b = promedio(l, w, h, Math.max(1, Math.round(Math.max(w, h) / 1000)));
+      for (let k = 0; k < l.length; k++) l[k] = (l[k] - b[k]) * nitidez / 45;
+      detalle = l;
+    }
+    for (let i = 0, k = 0; i < d.length; i += 4, k++) {
+      const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2], m = detalle ? detalle[k] : 0;
+      for (let q = 0; q < 3; q++) d[i + q] = (l + (d[i + q] - l) * s + m - 128) * c + 128 + brillo * 0.9;
+    }
+    return d;
+  }
+  /* Una tarjeta (DNI) no es un papel: tiene fondo de color y una foto. Si se le borra
+     el fondo se pierde la cara, asi que sus efectos solo mueven luz y color. */
+  function filtrarTarjeta(d, w, h, modo) {
+    if (modo === "original") return d;
+    nivelar(d);
+    const luz = { vivido: { color: 45, contraste: 12 }, claro: { brillo: 22, contraste: -12 }, sombras: { brillo: 8 }, gris: { color: -100 },
+      bn: { color: -100, contraste: 85 }, tinta: { color: -100, brillo: 42, contraste: -30 }, negativo: { color: -100 } }[modo];
+    if (luz) afinarLuz(d, w, h, luz);
+    if (modo === "negativo") for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
+    return d;
+  }
+  // Se parece a un papel? Mucha superficie clara y de poco color.
+  function esPapel(d) {
+    const hist = new Uint32Array(256); let n = 0;
+    for (let i = 0; i < d.length; i += 16) { hist[Math.max(d[i], d[i + 1], d[i + 2])]++; n++; }
+    let alto = 255, s = 0; for (; alto > 0 && (s += hist[alto]) < n * 0.05; alto--);
+    if (alto < 105) return false;
+    let si = 0;
+    for (let i = 0; i < d.length; i += 16) { const M = Math.max(d[i], d[i + 1], d[i + 2]), m = Math.min(d[i], d[i + 1], d[i + 2]); if (M > alto * 0.5 && (M - m) / M < 0.36) si++; }
+    return si / n > 0.52;
+  }
   const tope = (v) => (v < 0 ? 0 : v > 1023 ? 1023 : v | 0);
 
-  return { detectar, afinar, enderezar, filtrar, fondoDelPapel, homografia, ordenar, convexo };
+  return { EFECTOS, detectar, afinar, enderezar, filtrar, filtrarTarjeta, afinarLuz, esPapel, fondoDelPapel, homografia, ordenar, convexo };
 })();
 
 if (typeof module !== "undefined") module.exports = Motor;

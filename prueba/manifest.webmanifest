@@ -65,6 +65,8 @@
           "name": "archivos",
           "accept": [
             "image/*",
+            "application/pdf",
+            ".pdf",
             ".docx",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           ]
