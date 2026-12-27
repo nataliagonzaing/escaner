@@ -4,23 +4,26 @@
    los documentos quedan en el telefono y no salen a internet.
 
    docs:    { id, nombre, creado, modificado, hoja, margen, calidad, paginas:[ids], mini }
-   paginas: { id, tipo:'foto'|'word', original, puntos, filtro, rot, mini }
-            original y mini son imagenes JPEG (Blob).
+   paginas: { id, tipo:'foto'|'word'|'dni', original, puntos, filtro, rot, mini, borrados, firmas }
+            original y mini son imagenes JPEG (Blob). Las de DNI tienen caras:[{original,puntos,rot}].
+   varios:  { id:'firma', img }
    ========================================================= */
 const Guardado = (() => {
   "use strict";
   let base = null;
-  const memoria = { docs: new Map(), paginas: new Map() };   // plan B si no hay IndexedDB
+  const memoria = { docs: new Map(), paginas: new Map(), varios: new Map() };   // plan B si no hay IndexedDB
 
   async function abrir() {
     try {
       base = await new Promise((ok, mal) => {
-        const p = indexedDB.open("escaner-pdf", 1);
+        const p = indexedDB.open("escaner-pdf", 2);
+        // El numero de version sube cuando se agrega un almacen; aca se crean solo los que falten.
         p.onupgradeneeded = () => {
-          p.result.createObjectStore("docs", { keyPath: "id" });
-          p.result.createObjectStore("paginas", { keyPath: "id" });
+          for (const a of ["docs", "paginas", "varios"]) {
+            if (!p.result.objectStoreNames.contains(a)) p.result.createObjectStore(a, { keyPath: "id" });
+          }
         };
-        p.onsuccess = () => ok(p.result);
+        p.onsuccess = () => { p.result.onversionchange = () => p.result.close(); ok(p.result); };
         p.onerror = () => mal(p.error);
         p.onblocked = () => mal(new Error("bloqueada"));
       });
@@ -49,6 +52,8 @@ const Guardado = (() => {
     guardarDocumento: (d) => poner("docs", d),
     pagina: (id) => leer("paginas", id),
     guardarPagina: (p) => poner("paginas", p),
+    firma: async () => { const f = await leer("varios", "firma"); return f && f.img; },
+    guardarFirma: (img) => poner("varios", { id: "firma", img }),
     borrarPagina: (id) => sacar("paginas", id),
     async borrarDocumento(d) {
       for (const id of d.paginas) await sacar("paginas", id);

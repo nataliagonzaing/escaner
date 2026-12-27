@@ -9,7 +9,7 @@ const Camara = (() => {
   const color = (n) => getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim();   // colores definidos en app.css
   const video = $("#video"), guia = $("#guia"), pista = $("#pista"), escena = $("#escena");
   let flujo = null, reloj = 0, alSacar = null, marco = null, perdidas = 0, quieta = 0, ocupada = false, yaSalio = false;
-  let auto = false;
+  let auto = false, consigna = "Apuntá a la hoja", hallada = "Hoja encontrada";
   try { auto = localStorage.getItem("escaner.fotoAutomatica") === "1"; } catch (e) {}
 
   async function abrir(cuandoSaca) {
@@ -61,7 +61,7 @@ const Camara = (() => {
     const w = escena.clientWidth, h = escena.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
     if (guia.width !== Math.round(w * dpr) || guia.height !== Math.round(h * dpr)) { guia.width = Math.round(w * dpr); guia.height = Math.round(h * dpr); }
     const x = guia.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    let texto = "Apuntá a la hoja";
+    let texto = consigna;
     if (marco) {
       const e = Math.min(w / video.videoWidth, h / video.videoHeight), vw = video.videoWidth * e, vh = video.videoHeight * e;
       const q = marco.map((p) => [(w - vw) / 2 + p.x * vw, (h - vh) / 2 + p.y * vh]);
@@ -74,8 +74,8 @@ const Camara = (() => {
         const a = q[(i + 3) % 4], b = q[(i + 1) % 4], hacia = (o) => { const d = Math.hypot(o[0] - p[0], o[1] - p[1]) || 1, k = Math.min(30, d * 0.25) / d; return [p[0] + (o[0] - p[0]) * k, p[1] + (o[1] - p[1]) * k]; };
         x.beginPath(); x.moveTo(...hacia(a)); x.lineTo(...p); x.lineTo(...hacia(b)); x.stroke();
       }); });
-      texto = auto && !yaSalio ? "No te muevas…" : "Hoja encontrada";
-      if (auto && yaSalio) texto = "Listo, poné la siguiente hoja";
+      texto = auto && !yaSalio ? "No te muevas…" : hallada;
+      if (auto && yaSalio) texto = consigna === "Apuntá a la hoja" ? "Listo, poné la siguiente hoja" : consigna;
     }
     if (pista.textContent !== texto) pista.textContent = texto;
   }
@@ -118,5 +118,5 @@ const Camara = (() => {
     if (!document.hidden) { video.play().catch(() => {}); mirar(); }
   });
 
-  return { abrir, cerrar, sacando: () => ocupada };
+  return { abrir, cerrar, sacando: () => ocupada, indicar(sinHoja, conHoja) { consigna = sinHoja; hallada = conHoja; } };
 })();

@@ -4,7 +4,7 @@
 const CACHE = "escaner-v4";
 const ARCHIVOS = [
   "./", "./index.html", "./manifest.webmanifest", "./css/app.css", "./fuentes/atkinson.woff2",
-  "./js/motor.js", "./js/guardado.js", "./js/imagen.js", "./js/word.js", "./js/pdf.js", "./js/camara.js", "./js/recorte.js", "./js/app.js",
+  "./js/motor.js", "./js/guardado.js", "./js/imagen.js", "./js/word.js", "./js/pdf.js", "./js/camara.js", "./js/recorte.js", "./js/retoque.js", "./js/app.js",
   "./lib/jspdf.umd.min.js", "./lib/jszip.min.js", "./lib/docx-preview.min.js", "./lib/html2canvas.min.js",
   "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"
 ];

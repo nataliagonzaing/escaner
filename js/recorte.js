@@ -8,14 +8,14 @@ const Recorte = (() => {
   const $ = (s) => document.querySelector(s);
   const color = (n) => getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim();   // colores definidos en app.css
   const c = $("#lienzoRecorte"), x = c.getContext("2d");
-  let img = null, pts = null, caja = null, dpr = 1, agarre = null, alTerminar = null;
+  let img = null, pts = null, caja = null, dpr = 1, agarre = null, alTerminar = null, vueltas = 0;
   const TODA = () => [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 
   async function abrir(pagina, listo) {
     const f = await Imagen.abrir(pagina.original);
     img = Imagen.dibujar(f, 1800, pagina.rot); if (f.close) f.close();
     pts = (pagina.puntos || TODA()).map((p) => ({ ...p }));
-    alTerminar = listo; agarre = null;
+    alTerminar = listo; agarre = null; vueltas = 0;
     requestAnimationFrame(medir);
   }
   function medir() {
@@ -89,13 +89,17 @@ const Recorte = (() => {
   window.addEventListener("resize", medir);
 
   $("#recorteTodo").addEventListener("click", () => { pts = TODA(); pintar(); });
+  $("#recorteGirar").addEventListener("click", () => {
+    const g = { rot: 0, puntos: pts }; Imagen.girar(g); pts = g.puntos;
+    img = Imagen.dibujar(img, 1800, 90); vueltas = (vueltas + 1) % 4; medir();
+  });
   $("#recorteDetectar").addEventListener("click", () => {
     const h = Imagen.buscarHoja(img);
     if (h) { pts = h; pintar(); } else App.avisar("No encontré los bordes. Marcalos con el dedo.");
   });
   $("#recorteListo").addEventListener("click", () => {
     const completa = pts.every((p) => Math.min(p.x, 1 - p.x) < 0.004 && Math.min(p.y, 1 - p.y) < 0.004);
-    alTerminar(completa ? null : pts);
+    alTerminar(completa ? null : pts, vueltas);
   });
 
   return { abrir, cerrar() { img = null; caja = null; } };
