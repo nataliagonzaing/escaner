@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Escáner PDF</title>
 <meta name="description" content="Escaneá hojas con la cámara y convertilas en PDF. Sin publicidad y sin conexión.">
-<meta name="theme-color" content="#1b34b8">
+<meta name="theme-color" content="#5527b8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -43,14 +43,14 @@
     </div>
     <button id="escanear" class="escanear" type="button">
       <svg class="dibujo" viewBox="0 0 300 190" aria-hidden="true">
-        <g class="marco" fill="none" stroke="#ffdf3d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <g class="marco" fill="none" style="stroke:var(--acento)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
           <path d="M84 40V14h26M190 14h26v26M216 150v26h-26M110 176H84v-26"/>
         </g>
         <g class="hoja">
           <path d="M98 27h88l16 16v120H98z" fill="#fff"/>
-          <path d="M186 27v16h16z" fill="#c3cdf7"/>
-          <path d="M112 54c6-7 9 6 14 0s8 5 13 0 7 5 12 0M112 74h74M112 88h74M112 102h58" fill="none" stroke="#1b34b8" stroke-width="4" stroke-linecap="round"/>
-          <path d="M148 140c7-17 13-15 10-3s9-8 13-7-1 8 5 6 7-4 12-4" fill="none" stroke="#1b34b8" stroke-width="3" stroke-linecap="round"/>
+          <path d="M186 27v16h16z" style="fill:color-mix(in srgb,var(--principal) 28%,#fff)"/>
+          <path d="M112 54c6-7 9 6 14 0s8 5 13 0 7 5 12 0M112 74h74M112 88h74M112 102h58" fill="none" style="stroke:var(--principal)" stroke-width="4" stroke-linecap="round"/>
+          <path d="M148 140c7-17 13-15 10-3s9-8 13-7-1 8 5 6 7-4 12-4" fill="none" style="stroke:var(--principal)" stroke-width="3" stroke-linecap="round"/>
         </g>
       </svg>
       <span class="rotulo"><svg><use href="#i-camara"/></svg>Escanear</span>

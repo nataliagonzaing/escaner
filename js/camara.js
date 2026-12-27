@@ -1,11 +1,12 @@
 /* =========================================================
    camara.js — camara propia, con la hoja marcada en vivo.
    Varias veces por segundo se achica lo que ve la camara,
-   se busca la hoja y se dibuja el marco amarillo encima.
+   se busca la hoja y se dibuja el marco de color encima.
    ========================================================= */
 const Camara = (() => {
   "use strict";
   const $ = (s) => document.querySelector(s);
+  const color = (n) => getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim();   // colores definidos en app.css
   const video = $("#video"), guia = $("#guia"), pista = $("#pista"), escena = $("#escena");
   let flujo = null, reloj = 0, alSacar = null, marco = null, perdidas = 0, quieta = 0, ocupada = false, yaSalio = false;
   let auto = false;
@@ -65,10 +66,10 @@ const Camara = (() => {
       const e = Math.min(w / video.videoWidth, h / video.videoHeight), vw = video.videoWidth * e, vh = video.videoHeight * e;
       const q = marco.map((p) => [(w - vw) / 2 + p.x * vw, (h - vh) / 2 + p.y * vh]);
       x.beginPath(); q.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
-      x.fillStyle = "rgba(255,223,61,.16)"; x.fill();
-      x.lineWidth = 2; x.strokeStyle = "rgba(255,223,61,.75)"; x.stroke();
+      x.fillStyle = x.strokeStyle = color("acento"); x.globalAlpha = 0.16; x.fill();
+      x.lineWidth = 2; x.globalAlpha = 0.75; x.stroke(); x.globalAlpha = 1;
       // Esquinas gruesas
-      x.lineWidth = 7; x.lineCap = x.lineJoin = "round"; x.strokeStyle = "#ffdf3d";
+      x.lineWidth = 7; x.lineCap = x.lineJoin = "round"; x.strokeStyle = color("acento");
       q.forEach((p, i) => {
         const a = q[(i + 3) % 4], b = q[(i + 1) % 4], hacia = (o) => { const d = Math.hypot(o[0] - p[0], o[1] - p[1]) || 1, k = Math.min(30, d * 0.25) / d; return [p[0] + (o[0] - p[0]) * k, p[1] + (o[1] - p[1]) * k]; };
         x.beginPath(); x.moveTo(...hacia(a)); x.lineTo(...p); x.lineTo(...hacia(b)); x.stroke();

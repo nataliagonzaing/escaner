@@ -30,7 +30,7 @@ Funciona desde el navegador del celular o de la computadora. En el celular se pu
 
 ## Cómo se usa
 
-1. Tocá **Escanear** y apuntá a la hoja hasta que aparezca el marco amarillo.
+1. Tocá **Escanear** y apuntá a la hoja hasta que aparezca el marco de color.
 2. Sacá una foto por hoja y tocá **Listo**.
 3. Si querés cambiar algo, tocá la página.
 4. Tocá **Crear PDF** y elegí **Compartir** o **Guardar en el teléfono**.

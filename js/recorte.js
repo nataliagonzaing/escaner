@@ -6,6 +6,7 @@
 const Recorte = (() => {
   "use strict";
   const $ = (s) => document.querySelector(s);
+  const color = (n) => getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim();   // colores definidos en app.css
   const c = $("#lienzoRecorte"), x = c.getContext("2d");
   let img = null, pts = null, caja = null, dpr = 1, agarre = null, alTerminar = null;
   const TODA = () => [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
@@ -36,26 +37,26 @@ const Recorte = (() => {
     // Se oscurece lo que queda afuera.
     x.fillStyle = "rgba(5,7,26,.62)"; x.beginPath(); x.rect(caja.x, caja.y, caja.w, caja.h);
     q.forEach((p, i) => i ? x.lineTo(...p) : x.moveTo(...p)); x.closePath(); x.fill("evenodd");
-    x.strokeStyle = "#ffdf3d"; x.lineWidth = 2.5; x.beginPath(); q.forEach((p, i) => i ? x.lineTo(...p) : x.moveTo(...p)); x.closePath(); x.stroke();
+    x.strokeStyle = color("acento"); x.lineWidth = 2.5; x.beginPath(); q.forEach((p, i) => i ? x.lineTo(...p) : x.moveTo(...p)); x.closePath(); x.stroke();
     // Manijas de los lados: mueven dos esquinas juntas.
     q.forEach((p, i) => {
       const s = q[(i + 1) % 4], mx = (p[0] + s[0]) / 2, my = (p[1] + s[1]) / 2, a = Math.atan2(s[1] - p[1], s[0] - p[0]);
-      x.save(); x.translate(mx, my); x.rotate(a); x.fillStyle = "#ffdf3d"; x.beginPath(); x.roundRect(-17, -5, 34, 10, 5); x.fill(); x.restore();
+      x.save(); x.translate(mx, my); x.rotate(a); x.fillStyle = color("acento"); x.beginPath(); x.roundRect(-17, -5, 34, 10, 5); x.fill(); x.restore();
     });
     q.forEach((p, i) => {
-      x.beginPath(); x.arc(p[0], p[1], 14, 0, 7); x.fillStyle = agarre && agarre.i === i && !agarre.lado ? "#ffdf3d" : "rgba(27,52,184,.9)"; x.fill();
-      x.lineWidth = 4; x.strokeStyle = "#ffdf3d"; x.stroke();
+      x.beginPath(); x.arc(p[0], p[1], 14, 0, 7); x.fillStyle = agarre && agarre.i === i && !agarre.lado ? color("acento") : color("principal"); x.fill();
+      x.lineWidth = 4; x.strokeStyle = color("acento"); x.stroke();
     });
     if (agarre && !agarre.lado) lupa(pts[agarre.i], q[agarre.i], w);
   }
   function lupa(p, [px, py], w) {
     const r = Math.min(78, w * 0.2), izq = px > w / 2, cx = izq ? r + 12 : w - r - 12, cy = r + 6, zoom = 3;
     const e = caja.w / img.width * zoom;
-    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = "#05071a"; x.fill(); x.clip();
+    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = color("noche"); x.fill(); x.clip();
     x.drawImage(img, cx - p.x * img.width * e, cy - p.y * img.height * e, img.width * e, img.height * e);
     const q = pts.map((s) => [cx + (s.x - p.x) * img.width * e, cy + (s.y - p.y) * img.height * e]);
-    x.strokeStyle = "#ffdf3d"; x.lineWidth = 2; x.beginPath(); q.forEach((s, i) => i ? x.lineTo(...s) : x.moveTo(...s)); x.closePath(); x.stroke();
-    x.strokeStyle = "#1b34b8"; x.lineWidth = 2; x.beginPath(); x.moveTo(cx - 11, cy); x.lineTo(cx + 11, cy); x.moveTo(cx, cy - 11); x.lineTo(cx, cy + 11); x.stroke();
+    x.strokeStyle = color("acento"); x.lineWidth = 2; x.beginPath(); q.forEach((s, i) => i ? x.lineTo(...s) : x.moveTo(...s)); x.closePath(); x.stroke();
+    x.strokeStyle = color("principal"); x.lineWidth = 2; x.beginPath(); x.moveTo(cx - 11, cy); x.lineTo(cx + 11, cy); x.moveTo(cx, cy - 11); x.lineTo(cx, cy + 11); x.stroke();
     x.restore(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.lineWidth = 4; x.strokeStyle = "#fff"; x.stroke();
   }
 
